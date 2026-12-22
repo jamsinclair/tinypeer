@@ -187,10 +187,12 @@ Creates a new peer. Resolves when it's connected to the signaling server.
 
 ```js
 const peer = await createPeer({
-  id: 'my-peer', // Assigned by the server if not provided
+  id: 'my-peer', // Random if not provided
   server: 'https://0.peerjs.com', // PeerJS server, including any path
   key: 'peerjs', // The server's API key
-  rtcConfig: {iceServers: [{urls: 'stun:stun.example.com'}]} // Custom RTCConfiguration
+  rtcConfig: {iceServers: [{urls: 'stun:stun.example.com'}]}, // Custom RTCConfiguration
+  maxRetryDelayMs: 30_000, // Longest wait between attempts to reach the server again
+  stayOnline: true // Never go idle. Default: true if you set an id, otherwise false
 })
 ```
 
@@ -205,7 +207,7 @@ check who's asking before you accept.
 **Properties:**
 
 - `id` - Your peer ID
-- `status` - `'online'`, `'offline'` or `'closed'`
+- `status` - `'online'`, `'offline'`, [`'idle'`](#going-idle) or `'closed'`
 - `connections` - A read-only array of your open connections, including calls
 
 **Methods:**
@@ -271,6 +273,24 @@ peer.onStatusChange((status, error) => {
   console.log(status, error?.code) // For example: offline server-unavailable
 })
 ```
+
+#### Going idle
+
+Once connected, peers talk directly and only need the server to be found by
+others. So a peer that only connects out, such as a player joining a game,
+leaves the server after about 5 seconds and its status becomes `'idle'`. Its
+connections carry on as normal.
+
+A peer goes idle when it:
+
+- has at least one open connection, and none still being made
+- has no `onConnect()` or `onCall()` handler
+- didn't choose its own `id`, as someone else could take it meanwhile
+
+Calling `connect()` or `call()`, or adding one of those handlers, brings it back
+with the same ID. Until then, others who try to reach it get `peer-unavailable`.
+Use `stayOnline: true` to turn this off, or `stayOnline: false` to allow it with
+your own `id`.
 
 ### `ConnectionRequest`
 
@@ -466,8 +486,12 @@ await sender?.replaceTrack(screen.getVideoTracks()[0] ?? null)
 ### Connections
 
 - A request has 60 seconds to be answered, then 30 seconds to open.
+- If the server goes silent, TinyPeer notices within about 30 seconds, or 5 when
+  the network returns, the page is shown again or you connect to someone.
 - If you're offline, new attempts wait for the server within those same 60
-  seconds. Retries are at most 30 seconds apart.
+  seconds. Retries are at most 30 seconds apart, or `maxRetryDelayMs` if you set
+  it. When the network returns or the page is shown again, TinyPeer retries
+  almost immediately.
 - Leaving the page closes your connections immediately.
 - To listen for events on `conn.peerConnection`, use `addEventListener()`.
   TinyPeer uses its `on...` properties.

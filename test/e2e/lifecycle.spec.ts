@@ -132,6 +132,90 @@ for (const name of ['chromium', 'firefox'] as const) {
       }
     })
 
+    test('returns promptly when the browser comes online', async ({
+      createClient,
+      signaling
+    }) => {
+      let attempts = 0
+      let closed = 0
+      const client = await createClient(name, {
+        beforeLoad: async page => {
+          await page.clock.install()
+          page.on('websocket', socket => {
+            attempts++
+            socket.on('close', () => closed++)
+          })
+        }
+      })
+      const id = await getPeerId(client)
+      await recordStatus(client)
+      await signaling.close()
+      await expect
+        .poll(() => getEvents(client))
+        .toEqual([['offline', 'server-unavailable']])
+
+      // Afterwards, the next retry is at least 8 seconds away.
+      while (attempts < 7) {
+        const previous = attempts
+        await client.page.clock.fastForward(30_000)
+        await expect.poll(() => attempts).toBeGreaterThan(previous)
+        // Coming online is ignored during an attempt, so let it fail first.
+        await expect.poll(() => closed).toBe(attempts)
+        await client.page.waitForTimeout(200)
+      }
+
+      const restarted = await startPeerServer({port: signaling.port})
+
+      try {
+        await client.page.evaluate(() =>
+          window.dispatchEvent(new Event('online'))
+        )
+        await expect
+          .poll(() => getEvents(client), {timeout: 4_000})
+          .toEqual([['offline', 'server-unavailable'], ['online']])
+        expect(await getPeerId(client)).toBe(id)
+        expect(attempts).toBe(8)
+      } finally {
+        await restarted.close()
+      }
+    })
+
+    test('notices a server that goes silent, but keeps one that answers', async ({
+      createClient
+    }) => {
+      const client = await createClient(name, {
+        beforeLoad: page => page.clock.install()
+      })
+      await recordStatus(client)
+
+      for (let round = 0; round < 4; round++) {
+        await client.page.clock.fastForward(25_000)
+        // Lets the server's answer arrive.
+        await client.page.waitForTimeout(100)
+      }
+
+      expect(await getEvents(client)).toEqual([])
+
+      await client.page.evaluate(() => {
+        const {send} = WebSocket.prototype
+        const sockets = new Set<WebSocket>()
+        WebSocket.prototype.send = function (data: string) {
+          sockets.add(this)
+          const [silenced] = sockets
+
+          if (this !== silenced) {
+            send.call(this, data)
+          }
+        }
+      })
+      await client.page.clock.fastForward(25_000)
+      expect(await getEvents(client)).toEqual([])
+      await client.page.clock.fastForward(5_000)
+      await expect
+        .poll(() => getEvents(client))
+        .toEqual([['offline', 'server-unavailable'], ['online']])
+    })
+
     test('gives up on an unanswered request after a minute', async ({
       createClient
     }) => {

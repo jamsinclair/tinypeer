@@ -19,11 +19,19 @@ what to change.
   a single `server` URL.
 - **BREAKING**: `peer.destroy()` is now `peer.close()`, and `conn.peer` is now
   `conn.peerId`.
+- Random IDs are made by TinyPeer instead of requested from the server, which
+  makes starting faster. A wrong server address is now always reported as
+  `server-unavailable`.
 
 ### Added
 
 - Automatic reconnection to the server, with `peer.status` and
-  `peer.onStatusChange()`.
+  `peer.onStatusChange()`. A server that goes silent is noticed within about 30
+  seconds, or 5 when the network returns, the page is shown again or you connect
+  to someone. Requests lost that way are sent again.
+- Peers that only connect to others leave the server once connected, with the
+  status `'idle'`, and return when needed. Use `stayOnline` to change this.
+- The `maxRetryDelayMs` option, which limits the wait between those retries.
 - Reliable connections can send messages of any size.
 - `PeerError`, with a `code` for each kind of failure.
 - Connection attempts can be cancelled with an `AbortSignal`.

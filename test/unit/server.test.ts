@@ -98,10 +98,7 @@ test('a wrong address is reported', async t => {
   })
   t.after(() => web.close())
   const server = `http://127.0.0.1:${(web.address() as AddressInfo).port}`
-  await assert.rejects(startPeer(t, {server}), {code: 'server-error'})
-  await assert.rejects(startPeer(t, {server, id: 'a'}), {
-    code: 'server-unavailable'
-  })
+  await assert.rejects(startPeer(t, {server}), {code: 'server-unavailable'})
   await assert.rejects(startPeer(t, {server: 'nonsense'}), TypeError)
 })
 
@@ -158,6 +155,9 @@ const startProxy = async (t: TestContext, port: number) => {
 
   return {
     url: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+    /** Loses everything sent from now on, without closing anything. */
+    silenceClients: () =>
+      clients.forEach(client => client.removeAllListeners('data').resume()),
     cutClients: () => clients.forEach(client => client.destroy()),
     cutServers: () => servers.forEach(server => server.destroy())
   }
@@ -233,4 +233,22 @@ test('requests cancelled while offline are never sent', async t => {
   await bothOnline
   await connecting
   assert.deepEqual(requests, ['kept'])
+})
+
+test('a request sent into a dead socket is sent again', async t => {
+  const signaling = await startServer(t)
+  const proxy = await startProxy(t, signaling.port)
+  const caller = await startPeer(t, {server: proxy.url})
+  const receiver = await startPeer(t, {server: signaling.url})
+  const requests: unknown[] = []
+  receiver.onConnect(request => {
+    requests.push(request.metadata)
+    return request.accept()
+  })
+  proxy.silenceClients()
+  await caller.connect(receiver.id, {
+    metadata: 'once',
+    signal: AbortSignal.timeout(10_000)
+  })
+  assert.deepEqual(requests, ['once'])
 })

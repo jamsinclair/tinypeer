@@ -1,9 +1,12 @@
 import {PeerError} from './error.ts'
 
 const reachTimeoutMs = 15_000
-const heartbeatIntervalMs = 5_000
+const replyTimeoutMs = 5_000
+// PeerServer drops clients after 90 seconds without one, and proxies often drop
+// quiet connections after 60.
+const heartbeatIntervalMs = 25_000
 const firstRetryDelayMs = 500
-const maxRetryDelayMs = 30_000
+const maxWakeRetryDelayMs = 500
 
 export type SignalType = 'OFFER' | 'ANSWER' | 'CANDIDATE'
 
@@ -19,18 +22,21 @@ export type ServerMessage = {
 }
 
 export type Server = {
-  id: string
   /** Messages sent while offline go out once the server is back. */
   send: (type: SignalType, dst: string, payload: SignalPayload) => void
   /** Drops unsent messages. Returns true if the offer was one of them. */
   discard: (connectionId: string) => boolean
+  /** Leaves the server until resumed. Messages sent meanwhile are dropped. */
+  pause: () => void
+  resume: () => void
   close: () => void
 }
 
 type ServerOptions = {
   url: string | URL
   key: string
-  id: string | undefined
+  id: string
+  maxRetryDelayMs: number
   onMessage: (message: ServerMessage) => void
   onStatusChange: (status: 'online' | 'offline', error?: PeerError) => void
 }
@@ -50,30 +56,6 @@ export const createRandomId = (): string =>
 const unavailable = (): PeerError =>
   new PeerError('server-unavailable', 'The server cannot be reached')
 
-const requestId = async (url: URL): Promise<string> => {
-  let response: Response
-  let body: string
-
-  try {
-    response = await fetch(url, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(reachTimeoutMs)
-    })
-    body = await response.text()
-  } catch {
-    throw unavailable()
-  }
-
-  if (!response.ok) {
-    throw new PeerError(
-      'server-error',
-      `The server answered ${response.status}`
-    )
-  }
-
-  return body
-}
-
 const toFatalError = ({
   type,
   payload
@@ -92,20 +74,32 @@ const toFatalError = ({
   return undefined
 }
 
+/** Runs when the network returns or the page is shown again. */
+const onWake = (handler: () => void): (() => void) => {
+  const events = ['online', 'visibilitychange']
+  const wake = ({type}: Event): void => {
+    if (type === 'online' || !document.hidden) {
+      handler()
+    }
+  }
+
+  // Node has no global addEventListener().
+  events.forEach(name => globalThis.addEventListener?.(name, wake))
+  return () =>
+    events.forEach(name => globalThis.removeEventListener?.(name, wake))
+}
+
 /** Resolves once online, then stays connected until closed. */
 export const connectToServer = async ({
   url,
   key,
-  id: requestedId,
+  id,
+  maxRetryDelayMs,
   onMessage,
   onStatusChange
 }: ServerOptions): Promise<Server> => {
   const base = new URL(url)
   base.pathname = base.pathname.replace(/\/*$/, '/')
-
-  const id =
-    requestedId ??
-    (await requestId(new URL(`${encodeURIComponent(key)}/id`, base)))
 
   const socketUrl = new URL('peerjs', base)
   socketUrl.protocol = base.protocol.replace('http', 'ws')
@@ -116,27 +110,55 @@ export const connectToServer = async ({
 
   const firstOnline = Promise.withResolvers<void>()
   let hasBeenOnline = false
+  let isPaused = false
   let failedAttempts = 0
   let unsent: OutgoingMessage[] = []
+  /** Sent while waiting for a reply, so lost if none comes. */
+  let unconfirmed: OutgoingMessage[] = []
+  let isWaiting = false
   let stop = (): void => {}
+  /** Makes sure that the server is still there. */
+  let check = (): void => {}
   /** Only set while online. */
   let transmit: ((message: object) => void) | undefined
 
   const flush = (): void => {
     if (transmit) {
-      unsent.splice(0).forEach(transmit)
+      const messages = unsent.splice(0)
+      messages.forEach(transmit)
+
+      if (isWaiting) {
+        unconfirmed.push(...messages)
+      }
     }
   }
 
   const open = (): void => {
+    // Clears what is left of the wait for this attempt.
+    stop()
     const socket = new WebSocket(socketUrl)
 
     const write = (message: object): void =>
       socket.send(JSON.stringify(message))
 
+    // PeerServer never answers heartbeats, and sends no OPEN when a client
+    // returns before its old socket has gone. It does relay messages to
+    // ourselves, so any reply shows that we are connected.
+    const probe = (): void =>
+      write({
+        type: 'CANDIDATE',
+        dst: id,
+        payload: {
+          candidate: {candidate: ''},
+          type: 'data',
+          connectionId: id
+        }
+      })
+
     const detach = (): void => {
       clearTimeout(deadline)
       clearInterval(heartbeat)
+      stopListening()
       socket.onopen = socket.onmessage = socket.onclose = null
       socket.close()
       transmit = undefined
@@ -144,6 +166,8 @@ export const connectToServer = async ({
 
     const drop = (error: PeerError): void => {
       detach()
+      // Those that did arrive are ignored the second time.
+      unsent.unshift(...unconfirmed.splice(0))
 
       if (!hasBeenOnline) {
         firstOnline.reject(error)
@@ -155,31 +179,44 @@ export const connectToServer = async ({
         maxRetryDelayMs
       )
       // Random, so that clients don't all return at once after an outage.
-      const retry = setTimeout(open, delay * (0.5 + Math.random() / 2))
-      stop = () => clearTimeout(retry)
+      let retry = setTimeout(open, delay * (0.5 + Math.random() / 2))
+
+      const retrySoon = (): void => {
+        stop()
+        failedAttempts = 0
+        retry = setTimeout(open, Math.random() * maxWakeRetryDelayMs)
+      }
+
+      const stopListening = onWake(retrySoon)
+      stop = () => {
+        clearTimeout(retry)
+        stopListening()
+      }
       onStatusChange('offline', error)
     }
 
-    const deadline = setTimeout(() => drop(unavailable()), reachTimeoutMs)
-    const heartbeat = setInterval(
-      () => transmit?.({type: 'HEARTBEAT'}),
-      heartbeatIntervalMs
-    )
+    const expectReply = (timeoutMs: number): ReturnType<typeof setTimeout> => {
+      isWaiting = true
+      return setTimeout(() => drop(unavailable()), timeoutMs)
+    }
+
+    let deadline = expectReply(reachTimeoutMs)
+    check = () => {
+      if (!isWaiting) {
+        deadline = expectReply(replyTimeoutMs)
+        probe()
+      }
+    }
+    const heartbeat = setInterval(() => {
+      transmit?.({type: 'HEARTBEAT'})
+      check()
+    }, heartbeatIntervalMs)
+    const stopListening = onWake(check)
     stop = detach
 
     socket.onopen = () => {
-      // PeerServer sends no OPEN when a client returns before its old socket has
-      // gone, so message ourselves: any reply shows that we are back.
       if (hasBeenOnline) {
-        write({
-          type: 'CANDIDATE',
-          dst: id,
-          payload: {
-            candidate: {candidate: ''},
-            type: 'data',
-            connectionId: id
-          }
-        })
+        probe()
       }
     }
 
@@ -192,8 +229,11 @@ export const connectToServer = async ({
         return
       }
 
+      clearTimeout(deadline)
+      isWaiting = false
+      unconfirmed = []
+
       if (!transmit) {
-        clearTimeout(deadline)
         transmit = write
         hasBeenOnline = true
         failedAttempts = 0
@@ -212,11 +252,15 @@ export const connectToServer = async ({
   await firstOnline.promise
 
   return {
-    id,
-
     send: (type, dst, payload) => {
-      unsent.push({type, dst, payload})
-      flush()
+      if (!isPaused) {
+        if (type === 'OFFER' && transmit) {
+          check()
+        }
+
+        unsent.push({type, dst, payload})
+        flush()
+      }
     },
 
     discard: connectionId => {
@@ -229,6 +273,21 @@ export const connectToServer = async ({
       return hadOffer
     },
 
-    close: () => stop()
+    pause: () => {
+      isPaused = true
+      stop()
+    },
+
+    resume: () => {
+      if (isPaused) {
+        isPaused = false
+        open()
+      }
+    },
+
+    close: () => {
+      isPaused = false
+      stop()
+    }
   }
 }

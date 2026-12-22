@@ -1,7 +1,7 @@
 import {gzipSync} from 'node:zlib'
 import {build} from 'tsdown'
 
-const limit = 4200
+const limit = 4390
 
 const {bundles} = await build({
   config: false,

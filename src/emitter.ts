@@ -2,6 +2,7 @@ export type Unsubscribe = () => void
 
 export type Emitter<Args extends unknown[]> = {
   on: (handler: (...args: Args) => unknown) => Unsubscribe
+  hasHandlers: () => boolean
   /** Returns a function that withdraws the event if it is still held. */
   emit: (...args: Args) => () => void
 }
@@ -44,6 +45,8 @@ export const createEmitter = <Args extends unknown[]>({
         handlers.delete(run)
       }
     },
+
+    hasHandlers: () => handlers.size > 0,
 
     emit: (...args) => {
       if (holdsEvents || handlers.size) {

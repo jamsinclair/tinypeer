@@ -4,7 +4,7 @@ import {
   type Connection,
   type Link
 } from './connection.ts'
-import {createEmitter, type Unsubscribe} from './emitter.ts'
+import {createEmitter, type Emitter, type Unsubscribe} from './emitter.ts'
 import {closedError, type PeerError, type PeerErrorCode} from './error.ts'
 import {
   connectToServer,
@@ -15,6 +15,8 @@ import {
 import {encodeJson, type JsonValue} from './wire.ts'
 
 const protocol = 'tinypeer/1'
+// Leaves time for the last ICE candidates, which can improve the route.
+const idleDelayMs = 5_000
 
 const defaultRtcConfig: RTCConfiguration = {
   iceServers: [
@@ -31,7 +33,7 @@ const defaultRtcConfig: RTCConfiguration = {
 }
 
 export type PeerOptions = {
-  /** Assigned by the server by default. */
+  /** Default: a random ID. */
   id?: string
   /** Default: https://0.peerjs.com */
   server?: string | URL
@@ -39,11 +41,19 @@ export type PeerOptions = {
   key?: string
   /** Default: the PeerJS STUN and TURN servers. */
   rtcConfig?: RTCConfiguration
+  /**
+   * Whether to stay reachable once connected, even without an onConnect() or
+   * onCall() handler. Default: true if you chose an `id`, otherwise false.
+   */
+  stayOnline?: boolean
+  /** The longest wait between attempts to reach the server. Default: 30_000 */
+  maxRetryDelayMs?: number
   /** An RTCPeerConnection class, for Node. */
   rtcPolyfill?: unknown
 }
 
-export type PeerStatus = 'online' | 'offline' | 'closed'
+/** Idle peers have left the server on purpose, and return when needed. */
+export type PeerStatus = 'online' | 'offline' | 'idle' | 'closed'
 
 export type ConnectOptions = {
   metadata?: JsonValue
@@ -86,12 +96,15 @@ export const createPeer = async ({
   server: url = 'https://0.peerjs.com',
   key = 'peerjs',
   rtcConfig,
+  stayOnline = requestedId !== undefined,
+  maxRetryDelayMs = 30_000,
   rtcPolyfill = globalThis.RTCPeerConnection
 }: PeerOptions = {}): Promise<Peer> => {
   if (!rtcPolyfill) {
     throw new TypeError('WebRTC is missing. Pass rtcPolyfill')
   }
 
+  const id = requestedId ?? createRandomId()
   const PeerConnection = rtcPolyfill as typeof RTCPeerConnection
   const connectRequests = createEmitter<[request: ConnectionRequest]>()
   const callRequests = createEmitter<[request: ConnectionRequest]>()
@@ -103,11 +116,46 @@ export const createPeer = async ({
   const links = new Map<string, Link>()
   let status: PeerStatus = 'online'
   let offlineCode: PeerErrorCode | undefined
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
+
+  const canGoIdle = (): boolean =>
+    !stayOnline &&
+    status === 'online' &&
+    !connectRequests.hasHandlers() &&
+    !callRequests.hasHandlers() &&
+    links.size > 0 &&
+    [...links.values()].every(link => link.connection)
+
+  /** Call after any change to what canGoIdle() depends on. */
+  const updateIdleTimer = (): void => {
+    clearTimeout(idleTimer)
+
+    if (canGoIdle()) {
+      idleTimer = setTimeout(() => {
+        server.pause()
+        setStatus('idle')
+      }, idleDelayMs)
+    }
+  }
+
+  const listen =
+    (requests: Emitter<[request: ConnectionRequest]>): Peer['onConnect'] =>
+    handler => {
+      const unsubscribe = requests.on(handler)
+      server.resume()
+      updateIdleTimer()
+
+      return () => {
+        unsubscribe()
+        updateIdleTimer()
+      }
+    }
 
   const setStatus = (newStatus: PeerStatus, error?: PeerError): void => {
     if (newStatus !== status || error?.code !== offlineCode) {
       status = newStatus
       offlineCode = error?.code
+      updateIdleTimer()
       statusChanges.emit(status, error)
     }
   }
@@ -132,9 +180,14 @@ export const createPeer = async ({
         // The cloud server drops clients that leave out `type` or `connectionId`.
         server.send(type, peerId, {...fields, type: 'data', connectionId})
       },
-      onEnd: () => links.delete(connectionId)
+      onEnd: () => {
+        links.delete(connectionId)
+        updateIdleTimer()
+      }
     })
     links.set(connectionId, link)
+    updateIdleTimer()
+    link.opened.then(updateIdleTimer, () => {})
     return link
   }
 
@@ -143,7 +196,7 @@ export const createPeer = async ({
     {metadata, reliable = true, signal}: ConnectOptions = {},
     callTracks?: ReturnType<typeof getCallTracks>
   ): Promise<Connection> => {
-    if (!peerId || peerId === server.id) {
+    if (!peerId || peerId === id) {
       throw new TypeError('Expected the ID of another peer')
     }
 
@@ -157,6 +210,7 @@ export const createPeer = async ({
       throw closedError()
     }
 
+    server.resume()
     const connectionId = createRandomId()
     const link = addLink(peerId, connectionId, metadata, reliable)
     const abort = (): void => link.abandon(signal?.reason)
@@ -258,7 +312,8 @@ export const createPeer = async ({
   const server = await connectToServer({
     url,
     key,
-    id: requestedId,
+    id,
+    maxRetryDelayMs,
     onMessage: receiveMessage,
     onStatusChange: setStatus
   })
@@ -269,7 +324,7 @@ export const createPeer = async ({
   globalThis.addEventListener?.('pagehide', closeLinksNow)
 
   return {
-    id: server.id,
+    id,
 
     get status() {
       return status
@@ -284,8 +339,8 @@ export const createPeer = async ({
     call: async (peerId, stream, options) =>
       startConnection(peerId, options, getCallTracks(stream)),
 
-    onConnect: connectRequests.on,
-    onCall: callRequests.on,
+    onConnect: listen(connectRequests),
+    onCall: listen(callRequests),
     onStatusChange: statusChanges.on,
 
     close: () => {
