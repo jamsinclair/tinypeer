@@ -1,3 +1,5 @@
+import {PeerError} from './error.ts'
+
 export type JsonValue =
   | string
   | number
@@ -20,6 +22,7 @@ const binaryWithMetadataKind = 3
 const moreFlag = 0x80
 
 export const maxFrameSize: number = 64 * 1024
+export const defaultMaxMessageSize: number = 64 * 1024 * 1024
 const metadataLengthSize = 4
 
 const encoder = new TextEncoder()
@@ -148,9 +151,13 @@ type Decoder = (
   frame: ArrayBuffer
 ) => [message: ReceivedMessage, metadata?: JsonValue] | undefined
 
-/** Returns the message once its last frame arrives. Throws if malformed. */
-export const createDecoder = (): Decoder => {
+/**
+ * Returns the message once its last frame arrives. Throws if malformed, or a
+ * PeerError if the message grows past maxMessageSize bytes.
+ */
+export const createDecoder = (maxMessageSize: number): Decoder => {
   let parts: Uint8Array[] = []
+  let size = 0
 
   return frame => {
     const [header] = new Uint8Array(frame)
@@ -159,7 +166,18 @@ export const createDecoder = (): Decoder => {
       throw new Error('Invalid frame header')
     }
 
-    parts.push(new Uint8Array(frame, 1))
+    const part = new Uint8Array(frame, 1)
+    size += part.length
+
+    if (size > maxMessageSize) {
+      parts = []
+      throw new PeerError(
+        'message-too-big',
+        'Received a message over maxMessageSize'
+      )
+    }
+
+    parts.push(part)
 
     if (header & moreFlag) {
       return undefined
@@ -167,6 +185,7 @@ export const createDecoder = (): Decoder => {
 
     const body = concat(parts)
     parts = []
+    size = 0
     return decodeBody(header, body)
   }
 }

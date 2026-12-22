@@ -101,20 +101,21 @@ export const connectToServer = async ({
   const base = new URL(url)
   base.pathname = base.pathname.replace(/\/*$/, '/')
 
-  const socketUrl = new URL('peerjs', base)
-  socketUrl.protocol = base.protocol.replace('http', 'ws')
   // The token proves that a reconnecting client owns its ID.
-  socketUrl.search = String(
-    new URLSearchParams({key, id, token: createRandomId()})
-  )
+  const query = new URLSearchParams({key, id, token: createRandomId()})
+  const socketUrl = new URL(`peerjs?${query}`, base)
+  socketUrl.protocol = base.protocol.replace('http', 'ws')
 
   const firstOnline = Promise.withResolvers<void>()
   let hasBeenOnline = false
   let isPaused = false
   let failedAttempts = 0
   let unsent: OutgoingMessage[] = []
-  /** Sent while waiting for a reply, so lost if none comes. */
-  let unconfirmed: OutgoingMessage[] = []
+  /** Sent, but not yet known to have reached the server. */
+  const unconfirmed: OutgoingMessage[] = []
+  /** How many of those the probe in flight will confirm. */
+  let probedCount = 0
+  let probeId = ''
   let isWaiting = false
   let stop = (): void => {}
   /** Makes sure that the server is still there. */
@@ -123,13 +124,11 @@ export const connectToServer = async ({
   let transmit: ((message: object) => void) | undefined
 
   const flush = (): void => {
-    if (transmit) {
+    if (transmit && unsent.length) {
       const messages = unsent.splice(0)
       messages.forEach(transmit)
-
-      if (isWaiting) {
-        unconfirmed.push(...messages)
-      }
+      unconfirmed.push(...messages)
+      check()
     }
   }
 
@@ -143,17 +142,21 @@ export const connectToServer = async ({
 
     // PeerServer never answers heartbeats, and sends no OPEN when a client
     // returns before its old socket has gone. It does relay messages to
-    // ourselves, so any reply shows that we are connected.
-    const probe = (): void =>
+    // ourselves, in order, so the reply shows that we are connected and that
+    // everything sent before it arrived.
+    const probe = (): void => {
+      probeId = createRandomId()
+      probedCount = unconfirmed.length
       write({
         type: 'CANDIDATE',
         dst: id,
         payload: {
           candidate: {candidate: ''},
           type: 'data',
-          connectionId: id
+          connectionId: probeId
         }
       })
+    }
 
     const detach = (): void => {
       clearTimeout(deadline)
@@ -162,12 +165,13 @@ export const connectToServer = async ({
       socket.onopen = socket.onmessage = socket.onclose = null
       socket.close()
       transmit = undefined
+      probeId = ''
+      // Those that did arrive are ignored the second time.
+      unsent.unshift(...unconfirmed.splice(0))
     }
 
     const drop = (error: PeerError): void => {
       detach()
-      // Those that did arrive are ignored the second time.
-      unsent.unshift(...unconfirmed.splice(0))
 
       if (!hasBeenOnline) {
         firstOnline.reject(error)
@@ -221,7 +225,17 @@ export const connectToServer = async ({
     }
 
     socket.onmessage = ({data}) => {
-      const message = JSON.parse(data as string) as ServerMessage
+      let message: ServerMessage
+
+      try {
+        message = JSON.parse(data as string) as ServerMessage
+      } catch {
+        drop(
+          new PeerError('server-error', 'The server sent a malformed message')
+        )
+        return
+      }
+
       const error = toFatalError(message)
 
       if (error) {
@@ -229,9 +243,19 @@ export const connectToServer = async ({
         return
       }
 
-      clearTimeout(deadline)
-      isWaiting = false
-      unconfirmed = []
+      const isProbeReply =
+        probeId !== '' && message.payload?.connectionId === probeId
+
+      if (isProbeReply) {
+        unconfirmed.splice(0, probedCount)
+      }
+
+      // While a probe is out, only its reply ends the wait.
+      if (!transmit || isProbeReply) {
+        clearTimeout(deadline)
+        isWaiting = false
+        probeId = ''
+      }
 
       if (!transmit) {
         transmit = write
@@ -240,9 +264,13 @@ export const connectToServer = async ({
         flush()
         firstOnline.resolve()
         onStatusChange('online')
+      } else if (unconfirmed.length) {
+        check()
       }
 
-      onMessage(message)
+      if (!isProbeReply) {
+        onMessage(message)
+      }
     }
 
     socket.onclose = () => drop(unavailable())
@@ -254,10 +282,6 @@ export const connectToServer = async ({
   return {
     send: (type, dst, payload) => {
       if (!isPaused) {
-        if (type === 'OFFER' && transmit) {
-          check()
-        }
-
         unsent.push({type, dst, payload})
         flush()
       }

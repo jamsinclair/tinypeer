@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {
   createDecoder,
+  defaultMaxMessageSize,
   encodeMessage,
   maxFrameSize,
   type JsonValue
 } from '../../src/wire.ts'
 
 const roundTrip = (...message: Parameters<typeof encodeMessage>) => {
-  const decode = createDecoder()
+  const decode = createDecoder(defaultMaxMessageSize)
   const results = encodeMessage(...message).map(frame => decode(frame.buffer))
   assert(results.slice(0, -1).every(result => result === undefined))
   return results.at(-1)
@@ -132,6 +133,22 @@ test('malformed frames throw', () => {
     [3],
     [3, 0, 0, 0, 9, 0x7b]
   ]) {
-    assert.throws(() => createDecoder()(Uint8Array.from(frame).buffer))
+    assert.throws(() =>
+      createDecoder(defaultMaxMessageSize)(Uint8Array.from(frame).buffer)
+    )
   }
+})
+
+test('messages past the size limit throw while they arrive', () => {
+  const limit = maxFrameSize * 2
+  const decode = createDecoder(limit)
+  const [first, second, third] = encodeMessage(new Uint8Array(limit + 1))
+  assert.equal(decode(first!.buffer), undefined)
+  assert.equal(decode(second!.buffer), undefined)
+  assert.throws(() => decode(third!.buffer), {code: 'message-too-big'})
+
+  const fits = new Uint8Array(limit)
+  const decodeFits = createDecoder(limit)
+  const results = encodeMessage(fits).map(frame => decodeFits(frame.buffer))
+  assert.deepEqual(results.at(-1), [fits])
 })

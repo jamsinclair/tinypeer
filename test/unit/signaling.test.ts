@@ -77,12 +77,17 @@ test('malformed signaling is harmless', async t => {
     {connectionId: 'peerjs', type: 'data', serialization: 'binary', sdp: {}},
     {connectionId: 'peerjs-call', type: 'media', sdp: {}}
   ]) {
-    for (const type of ['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE']) {
+    for (const type of ['OFFER', 'ANSWER', 'CANDIDATE']) {
       mallory.send({type, dst: 'alice', ...(payload && {payload})})
     }
   }
 
+  // Sent once the broken offers have been refused, as a caller who leaves
+  // ends its request without one.
   await delay(300)
+  mallory.send({type: 'LEAVE', dst: 'alice'})
+  mallory.send({type: 'EXPIRE', dst: 'alice', payload: {connectionId: 'x'}})
+  await delay(100)
   assert.deepEqual(requests, [])
   assert.equal(alice.status, 'online')
 
@@ -180,6 +185,88 @@ test('an expiry fails only unanswered requests to that peer', async t => {
   mallory.send({type: 'EXPIRE', dst: 'alice'})
   await assert.rejects(toMallory, {code: 'peer-unavailable'})
   assert.deepEqual(closes, [])
+})
+
+const createOfferSdp = async (t: TestContext) => {
+  const connection = new RTCPeerConnection()
+  t.after(() => connection.close())
+  connection.createDataChannel('', {negotiated: true, id: 0})
+  await connection.setLocalDescription(await connection.createOffer())
+  return connection.localDescription
+}
+
+const offerFrom = (
+  client: Awaited<ReturnType<typeof startRawClient>>,
+  dst: string,
+  connectionId: string,
+  sdp: unknown
+) =>
+  client.send({
+    type: 'OFFER',
+    dst,
+    payload: {connectionId, sdp, type: 'data', serialization: 'tinypeer/1'}
+  })
+
+test('too many waiting requests are refused', async t => {
+  const {
+    peers: [alice],
+    mallory
+  } = await setUp(t, ['alice'])
+  const sdp = await createOfferSdp(t)
+
+  for (let index = 0; index < 21; index++) {
+    offerFrom(mallory, 'alice', `flood ${index}`, sdp)
+  }
+
+  await delay(500)
+  const refused = mallory.received
+    .filter(({payload}) => payload?.['close'] === 'rejected')
+    .map(({payload}) => payload?.['connectionId'])
+  assert.deepEqual(refused, ['flood 20'])
+
+  const requests: string[] = []
+  alice.onConnect(request => {
+    requests.push(request.peerId)
+  })
+  await delay(50)
+  assert.equal(requests.length, 20)
+})
+
+test('an offer for a connection that already ended is ignored', async t => {
+  const {
+    peers: [alice],
+    mallory
+  } = await setUp(t, ['alice'])
+  const sdp = await createOfferSdp(t)
+  const requests: string[] = []
+  alice.onConnect(request => {
+    requests.push(request.peerId)
+    request.reject()
+  })
+
+  offerFrom(mallory, 'alice', 'repeated', sdp)
+  await delay(200)
+  offerFrom(mallory, 'alice', 'repeated', sdp)
+  await delay(200)
+  assert.deepEqual(requests, ['mallory'])
+})
+
+test('a request ends when its caller leaves', async t => {
+  const {
+    peers: [alice],
+    mallory
+  } = await setUp(t, ['alice'])
+  offerFrom(mallory, 'alice', 'leaving', await createOfferSdp(t))
+  const request = await new Promise<
+    Parameters<Parameters<Peer['onConnect']>[0]>[0]
+  >(resolve => {
+    alice.onConnect(resolve)
+  })
+  mallory.send({type: 'LEAVE', dst: 'alice'})
+  await new Promise(resolve => {
+    request.signal.addEventListener('abort', resolve)
+  })
+  await assert.rejects(request.accept(), {code: 'closed'})
 })
 
 test('arguments are checked', async t => {

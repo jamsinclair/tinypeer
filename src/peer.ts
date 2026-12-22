@@ -10,13 +10,18 @@ import {
   connectToServer,
   createRandomId,
   type ServerMessage,
-  type SignalPayload
+  type SignalPayload,
+  type SignalType
 } from './server.ts'
-import {encodeJson, type JsonValue} from './wire.ts'
+import {defaultMaxMessageSize, encodeJson, type JsonValue} from './wire.ts'
 
 const protocol = 'tinypeer/1'
 // Leaves time for the last ICE candidates, which can improve the route.
 const idleDelayMs = 5_000
+// Any more are refused straight away, as each one holds an RTCPeerConnection.
+const maxRingingRequests = 20
+// Offers sent again after a reconnect can arrive this long after the first.
+const endedConnectionMemoryMs = 5 * 60_000
 
 const defaultRtcConfig: RTCConfiguration = {
   iceServers: [
@@ -48,6 +53,8 @@ export type PeerOptions = {
   stayOnline?: boolean
   /** The longest wait between attempts to reach the server. Default: 30_000 */
   maxRetryDelayMs?: number
+  /** The largest message to receive, in bytes. Default: 64 MiB */
+  maxMessageSize?: number
   /** An RTCPeerConnection class, for Node. */
   rtcPolyfill?: unknown
 }
@@ -98,6 +105,7 @@ export const createPeer = async ({
   rtcConfig,
   stayOnline = requestedId !== undefined,
   maxRetryDelayMs = 30_000,
+  maxMessageSize = defaultMaxMessageSize,
   rtcPolyfill = globalThis.RTCPeerConnection
 }: PeerOptions = {}): Promise<Peer> => {
   if (!rtcPolyfill) {
@@ -114,6 +122,8 @@ export const createPeer = async ({
     holdsEvents: false
   })
   const links = new Map<string, Link>()
+  /** When each recent connection ended, so that repeated offers are ignored. */
+  const endedConnections = new Map<string, number>()
   let status: PeerStatus = 'online'
   let offlineCode: PeerErrorCode | undefined
   let idleTimer: ReturnType<typeof setTimeout> | undefined
@@ -160,6 +170,25 @@ export const createPeer = async ({
     }
   }
 
+  const rememberEnded = (connectionId: string): void => {
+    const now = Date.now()
+    endedConnections.forEach((endedAt, id) => {
+      if (now - endedAt > endedConnectionMemoryMs) {
+        endedConnections.delete(id)
+      }
+    })
+    endedConnections.set(connectionId, now)
+  }
+
+  const sendSignal = (
+    type: SignalType,
+    peerId: string,
+    connectionId: string,
+    fields: Record<string, unknown>
+  ): void =>
+    // The cloud server drops clients that leave out `type` or `connectionId`.
+    server.send(type, peerId, {...fields, type: 'data', connectionId})
+
   const addLink = (
     peerId: string,
     connectionId: string,
@@ -170,18 +199,17 @@ export const createPeer = async ({
       peerId,
       metadata,
       reliable,
+      maxMessageSize,
       peerConnection: new PeerConnection({...defaultRtcConfig, ...rtcConfig}),
       sendSignal: (type, fields) => {
         // If the offer never left, there is nothing to cancel.
-        if (fields['close'] && server.discard(connectionId)) {
-          return
+        if (!fields['close'] || !server.discard(connectionId)) {
+          sendSignal(type, peerId, connectionId, fields)
         }
-
-        // The cloud server drops clients that leave out `type` or `connectionId`.
-        server.send(type, peerId, {...fields, type: 'data', connectionId})
       },
       onEnd: () => {
         links.delete(connectionId)
+        rememberEnded(connectionId)
         updateIdleTimer()
       }
     })
@@ -238,6 +266,17 @@ export const createPeer = async ({
     peerId: string,
     {connectionId, sdp, metadata, reliable, call}: SignalPayload
   ): Promise<void> => {
+    const ringing = [...links.values()].filter(link => link.isRinging)
+
+    if (ringing.length >= maxRingingRequests) {
+      rememberEnded(connectionId)
+      sendSignal('CANDIDATE', peerId, connectionId, {
+        candidate: {candidate: ''},
+        close: 'rejected'
+      })
+      return
+    }
+
     const link = addLink(
       peerId,
       connectionId,
@@ -303,7 +342,11 @@ export const createPeer = async ({
       if (link?.peerId === src) {
         link.receive(type, payload!)
       }
-    } else if (!link && serialization === protocol) {
+    } else if (
+      !link &&
+      !endedConnections.has(connectionId) &&
+      serialization === protocol
+    ) {
       // Other offers, such as those from peerjs clients, are not for us.
       void receiveOffer(src, payload as SignalPayload)
     }

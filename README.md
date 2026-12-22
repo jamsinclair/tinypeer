@@ -192,6 +192,7 @@ const peer = await createPeer({
   key: 'peerjs', // The server's API key
   rtcConfig: {iceServers: [{urls: 'stun:stun.example.com'}]}, // Custom RTCConfiguration
   maxRetryDelayMs: 30_000, // Longest wait between attempts to reach the server again
+  maxMessageSize: 64 * 1024 * 1024, // Largest message to receive, in bytes
   stayOnline: true // Never go idle. Default: true if you set an id, otherwise false
 })
 ```
@@ -200,7 +201,8 @@ All of these are optional. By default you get the public PeerJS cloud server and
 its STUN and TURN servers. There's also `rtcPolyfill`, for [Node](#node).
 
 Anyone who knows your ID can send you a request, so use hard-to-guess IDs and
-check who's asking before you accept.
+check who's asking before you accept. At most 20 requests can wait for an answer
+at once. Any more are declined straight away.
 
 ### `Peer`
 
@@ -441,25 +443,27 @@ try {
 }
 ```
 
-| Code                 | Meaning                                            |
-| -------------------- | -------------------------------------------------- |
-| `unavailable-id`     | Another peer has this ID.                          |
-| `server-unavailable` | The server can't be reached.                       |
-| `server-error`       | The server refused us, for example for a bad key.  |
-| `server-full`        | It is full. PeerServer sends `server-error`.       |
-| `peer-unavailable`   | No peer with that ID is online.                    |
-| `rejected`           | The other side declined.                           |
-| `timeout`            | No answer within 60 seconds.                       |
-| `connection-failed`  | A direct connection couldn't be made, or was lost. |
-| `message-too-big`    | Too big for one frame on an unreliable connection. |
-| `closed`             | The peer, request or connection is already closed. |
+| Code                 | Meaning                                              |
+| -------------------- | ---------------------------------------------------- |
+| `unavailable-id`     | Another peer has this ID.                            |
+| `server-unavailable` | The server can't be reached.                         |
+| `server-error`       | The server refused us, for example for a bad key.    |
+| `server-full`        | It is full. PeerServer sends `server-error`.         |
+| `peer-unavailable`   | No peer with that ID is online.                      |
+| `rejected`           | The other side declined.                             |
+| `timeout`            | No answer within 60 seconds.                         |
+| `connection-failed`  | A direct connection couldn't be made, or was lost.   |
+| `message-too-big`    | Too big for an unreliable connection, or to receive. |
+| `closed`             | The peer, request or connection is already closed.   |
 
 ## Good to know
 
 ### Messages
 
 - Large messages are split up and put back together for you. They're held in
-  memory at both ends, with no size limit and no progress events.
+  memory at both ends, with no progress events. A message bigger than
+  `maxMessageSize` (64 MiB by default) closes the connection, with
+  `message-too-big` at the receiving end.
 - With `reliable: false`, a message has to fit in one 64 KiB frame, including a
   small header. Otherwise `send()` rejects with `message-too-big`.
 - Normal JSON rules apply: a `Date` arrives as a string and a `Map` as `{}`. A

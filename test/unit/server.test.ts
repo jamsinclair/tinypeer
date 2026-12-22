@@ -94,12 +94,9 @@ test('a full server is reported with its reason', async t => {
   })
 })
 
-test('a server can say that it is full with a code', async t => {
-  const message = JSON.stringify({
-    type: 'ERROR',
-    payload: {code: 'server-full', msg: 'Come back later'}
-  })
-  const full = createServer().on('upgrade', (request, socket) => {
+/** Accepts one WebSocket and sends it a single text frame. */
+const startOneMessageServer = async (t: TestContext, message: string) => {
+  const server = createServer().on('upgrade', (request, socket) => {
     const accept = createHash('sha1')
       .update(`${request.headers['sec-websocket-key']}${webSocketGuid}`)
       .digest('base64')
@@ -112,13 +109,31 @@ test('a server can say that it is full with a code', async t => {
     t.after(() => socket.destroy())
   })
   await new Promise<void>(resolve => {
-    full.listen(0, '127.0.0.1', resolve)
+    server.listen(0, '127.0.0.1', resolve)
   })
-  t.after(() => full.close())
-  const {port} = full.address() as AddressInfo
-  await assert.rejects(startPeer(t, {server: `http://127.0.0.1:${port}`}), {
+  t.after(() => server.close())
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+test('a server can say that it is full with a code', async t => {
+  const server = await startOneMessageServer(
+    t,
+    JSON.stringify({
+      type: 'ERROR',
+      payload: {code: 'server-full', msg: 'Come back later'}
+    })
+  )
+  await assert.rejects(startPeer(t, {server}), {
     code: 'server-full',
     message: 'Come back later'
+  })
+})
+
+test('a malformed message from the server is an error', async t => {
+  const server = await startOneMessageServer(t, 'not JSON')
+  await assert.rejects(startPeer(t, {server}), {
+    code: 'server-error',
+    message: 'The server sent a malformed message'
   })
 })
 
@@ -282,4 +297,18 @@ test('a request sent into a dead socket is sent again', async t => {
     signal: AbortSignal.timeout(10_000)
   })
   assert.deepEqual(requests, ['once'])
+})
+
+test('an answer sent into a dead socket is sent again', async t => {
+  const signaling = await startServer(t)
+  const proxy = await startProxy(t, signaling.port)
+  const caller = await startPeer(t, {server: signaling.url})
+  const receiver = await startPeer(t, {server: proxy.url})
+  let accepting: Promise<unknown> | undefined
+  receiver.onConnect(request => {
+    proxy.silenceClients()
+    accepting = request.accept()
+  })
+  await caller.connect(receiver.id, {signal: AbortSignal.timeout(15_000)})
+  await accepting
 })

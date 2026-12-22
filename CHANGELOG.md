@@ -32,7 +32,8 @@ what to change.
 - Peers that only connect to others leave the server once connected, with the
   status `'idle'`, and return when needed. Use `stayOnline` to change this.
 - The `maxRetryDelayMs` option, which limits the wait between those retries.
-- Reliable connections can send messages of any size.
+- Reliable connections can send messages of any size, up to the receiver's
+  `maxMessageSize` (64 MiB by default).
 - `PeerError`, with a `code` for each kind of failure. Servers can send the code
   `server-full` when they have no room.
 - Connection attempts can be cancelled with an `AbortSignal`.

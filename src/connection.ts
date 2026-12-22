@@ -34,6 +34,7 @@ type LinkOptions = {
   peerId: string
   metadata: JsonValue | undefined
   reliable: boolean
+  maxMessageSize: number
   peerConnection: RTCPeerConnection
   sendSignal: (type: SignalType, payload: Record<string, unknown>) => void
   onEnd: () => void
@@ -47,6 +48,8 @@ export type Link = {
   peerId: string
   /** Only set while open. */
   readonly connection: Connection | undefined
+  /** Received but not yet accepted or rejected. */
+  readonly isRinging: boolean
   /** Settles when the connection opens or can no longer do so. */
   opened: Promise<Connection>
   offer: (details: Record<string, unknown>, callTracks?: CallTracks) => void
@@ -96,6 +99,7 @@ export const createLink = ({
   peerId,
   metadata,
   reliable,
+  maxMessageSize,
   peerConnection,
   sendSignal,
   onEnd
@@ -113,7 +117,7 @@ export const createLink = ({
     createEmitter<[message: ReceivedMessage, metadata?: JsonValue]>()
   const closes = createEmitter<[error?: PeerError | undefined]>()
   const opened = Promise.withResolvers<Connection>()
-  const decode = createDecoder()
+  const decode = createDecoder(maxMessageSize)
 
   // Callers go from calling to opening once answered, and receivers from ringing
   // to opening once they accept.
@@ -163,8 +167,9 @@ export const createLink = ({
     end(reason)
   }
 
-  const fail = (message: string): void => {
-    const error = connectionFailed(message)
+  const fail = (reason: string | PeerError): void => {
+    const error =
+      reason instanceof PeerError ? reason : connectionFailed(reason)
     abandon(error)
     end(error)
   }
@@ -268,8 +273,7 @@ export const createLink = ({
       return sent
     },
 
-    onMessage: handler =>
-      messages.on(handler as Parameters<typeof messages.on>[0]),
+    onMessage: messages.on as Connection['onMessage'],
     onClose: closes.on,
     close
   }
@@ -319,8 +323,12 @@ export const createLink = ({
       if (message) {
         messages.emit(...message)
       }
-    } catch {
-      fail(`${peerId} sent a malformed message`)
+    } catch (error) {
+      fail(
+        error instanceof PeerError
+          ? error
+          : `${peerId} sent a malformed message`
+      )
     }
   }
 
@@ -336,6 +344,10 @@ export const createLink = ({
 
     get connection() {
       return state === 'open' ? connection : undefined
+    },
+
+    get isRinging() {
+      return state === 'ringing'
     },
 
     opened: opened.promise,
@@ -385,6 +397,8 @@ export const createLink = ({
       if (type === 'EXPIRE') {
         if (state === 'calling') {
           end(new PeerError('peer-unavailable', `${peerId} is not online`))
+        } else if (state === 'ringing') {
+          end(closedError())
         }
       } else if (payload['close']) {
         if (state === 'ringing') {
