@@ -1,6 +1,6 @@
 {
   "name": "tinypeer",
-  "version": "0.3.0",
+  "version": "2.0.0",
   "description": "Tiny, modern WebRTC library that works with PeerJS servers",
   "keywords": [
     "browser",
