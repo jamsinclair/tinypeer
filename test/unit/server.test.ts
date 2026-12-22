@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {createServer} from 'node:http'
 import {
   connect,
@@ -16,6 +17,8 @@ import {
   type PeerStatus
 } from '../../src/index.ts'
 import {startPeerServer} from '../servers.ts'
+
+const webSocketGuid = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 
 const startPeer = async (
   t: TestContext,
@@ -88,6 +91,34 @@ test('a full server is reported with its reason', async t => {
     name: 'PeerError',
     code: 'server-error',
     message: 'Server has reached its concurrent user limit'
+  })
+})
+
+test('a server can say that it is full with a code', async t => {
+  const message = JSON.stringify({
+    type: 'ERROR',
+    payload: {code: 'server-full', msg: 'Come back later'}
+  })
+  const full = createServer().on('upgrade', (request, socket) => {
+    const accept = createHash('sha1')
+      .update(`${request.headers['sec-websocket-key']}${webSocketGuid}`)
+      .digest('base64')
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+    )
+    // A text frame. Its length fits in one byte.
+    socket.write(Buffer.from([0x81, message.length]))
+    socket.write(message)
+    t.after(() => socket.destroy())
+  })
+  await new Promise<void>(resolve => {
+    full.listen(0, '127.0.0.1', resolve)
+  })
+  t.after(() => full.close())
+  const {port} = full.address() as AddressInfo
+  await assert.rejects(startPeer(t, {server: `http://127.0.0.1:${port}`}), {
+    code: 'server-full',
+    message: 'Come back later'
   })
 })
 

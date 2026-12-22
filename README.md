@@ -446,6 +446,7 @@ try {
 | `unavailable-id`     | Another peer has this ID.                          |
 | `server-unavailable` | The server can't be reached.                       |
 | `server-error`       | The server refused us, for example for a bad key.  |
+| `server-full`        | It is full. PeerServer sends `server-error`.       |
 | `peer-unavailable`   | No peer with that ID is online.                    |
 | `rejected`           | The other side declined.                           |
 | `timeout`            | No answer within 60 seconds.                       |

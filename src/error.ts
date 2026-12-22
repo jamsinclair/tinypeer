@@ -2,6 +2,7 @@ export type PeerErrorCode =
   | 'unavailable-id'
   | 'server-unavailable'
   | 'server-error'
+  | 'server-full'
   | 'peer-unavailable'
   | 'rejected'
   | 'timeout'

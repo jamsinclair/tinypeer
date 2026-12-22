@@ -33,7 +33,8 @@ what to change.
   status `'idle'`, and return when needed. Use `stayOnline` to change this.
 - The `maxRetryDelayMs` option, which limits the wait between those retries.
 - Reliable connections can send messages of any size.
-- `PeerError`, with a `code` for each kind of failure.
+- `PeerError`, with a `code` for each kind of failure. Servers can send the code
+  `server-full` when they have no room.
 - Connection attempts can be cancelled with an `AbortSignal`.
 - Node support for messages, using the `rtcPolyfill` option.
 

@@ -18,7 +18,7 @@ export type SignalPayload = {
 export type ServerMessage = {
   type: string
   src?: string
-  payload?: (Partial<SignalPayload> & {msg?: string}) | null
+  payload?: (Partial<SignalPayload> & {code?: string; msg?: string}) | null
 }
 
 export type Server = {
@@ -66,7 +66,7 @@ const toFatalError = ({
 
   if (type === 'ERROR' || type === 'INVALID-KEY') {
     return new PeerError(
-      'server-error',
+      payload?.code === 'server-full' ? 'server-full' : 'server-error',
       payload?.msg ?? 'The server refused us'
     )
   }
