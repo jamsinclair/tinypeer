@@ -96,7 +96,9 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
             firefoxUserPrefs: {
               'media.navigator.permission.disabled': true,
               'media.navigator.streams.fake': true,
-              'media.peerconnection.ice.obfuscate_host_addresses': false
+              'media.peerconnection.ice.obfuscate_host_addresses': false,
+              // Otherwise Firefox waits for seconds after repeated failures.
+              'network.websocket.delay-failed-reconnects': false
             }
           }))
       })
