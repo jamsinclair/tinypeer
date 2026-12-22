@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>tinypeer video call</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>Video call</h1>
+    <p>Your ID: <code id="own-id">...</code></p>
+    <p>Link to share: <a id="share-link" target="_blank"></a></p>
+    <form id="call-form">
+      <input
+        id="peer-id"
+        placeholder="Their ID"
+        aria-label="Their ID"
+        required
+      />
+      <button id="call" disabled>Call</button>
+      <button id="hang-up" type="button" disabled>Hang up</button>
+    </form>
+    <p id="incoming" hidden>
+      <span id="caller"></span> is calling.
+      <button id="accept">Accept</button>
+      <button id="decline">Decline</button>
+    </p>
+    <p id="status" role="status">Reaching the server...</p>
+    <div class="videos">
+      <figure>
+        <video id="local-video" autoplay playsinline muted></video>
+        <figcaption>You</figcaption>
+      </figure>
+      <figure>
+        <video id="remote-video" autoplay playsinline></video>
+        <figcaption>Them</figcaption>
+      </figure>
+    </div>
+
+    <script type="module">
+      import {createPeer, PeerError} from '/dist/index.js'
+
+      const $ = id => document.getElementById(id)
+
+      const errorTexts = {
+        'server-unavailable': 'The server cannot be reached',
+        'peer-unavailable': 'Nobody with that ID is online',
+        rejected: 'They declined or are busy',
+        timeout: 'They did not answer',
+        'connection-failed': 'The connection failed or was lost',
+        closed: 'The call is over'
+      }
+
+      const describe = error => {
+        if (error.name === 'NotAllowedError') {
+          return 'Allow camera and microphone access to make calls'
+        }
+
+        return (
+          (error instanceof PeerError && errorTexts[error.code]) ||
+          error.message
+        )
+      }
+
+      const showStatus = text => ($('status').textContent = text)
+
+      let request // an incoming call that is not open yet
+      let attempt // aborts the call that is being set up
+      let connection // the open call
+      let camera
+
+      const update = () => {
+        $('call').disabled = Boolean(request || attempt || connection)
+        $('hang-up').disabled = !(attempt || connection)
+        $('incoming').hidden = !request || Boolean(attempt)
+      }
+
+      const endCall = text => {
+        // The library never stops your tracks, so the camera stays on until you do.
+        camera?.getTracks().forEach(track => track.stop())
+        camera = request = attempt = connection = undefined
+        $('local-video').srcObject = $('remote-video').srcObject = null
+        showStatus(text)
+        update()
+      }
+
+      // Turns the camera on, then makes or accepts a call with it.
+      const startCall = async getConnection => {
+        attempt = new AbortController()
+        const {signal} = attempt
+        showStatus('Connecting...')
+        update()
+
+        try {
+          camera = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: true
+          })
+          signal.throwIfAborted()
+          $('local-video').srcObject = camera
+          connection = await getConnection(camera, signal)
+        } catch (error) {
+          request?.reject()
+          endCall(signal.aborted ? 'Call cancelled' : describe(error))
+          return
+        }
+
+        request = attempt = undefined
+        $('remote-video').srcObject = connection.stream ?? null
+        connection.onClose(error =>
+          endCall(error ? describe(error) : 'Call ended')
+        )
+        showStatus(`In a call with ${connection.peerId}`)
+        update()
+      }
+
+      const start = async () => {
+        const peer = await createPeer({
+          server: new URL('/peerjs', location.href)
+        })
+
+        const link = new URL(location.pathname, location.href)
+        link.searchParams.set('peer', peer.id)
+        $('own-id').textContent = peer.id
+        $('share-link').textContent = link.href
+        $('share-link').href = link.href
+        $('peer-id').value =
+          new URLSearchParams(location.search).get('peer') ?? ''
+        showStatus('Ready')
+
+        peer.onStatusChange((status, error) =>
+          showStatus(error ? `${status}: ${describe(error)}` : status)
+        )
+
+        peer.onCall(incoming => {
+          if (request || attempt || connection) {
+            incoming.reject()
+            return
+          }
+
+          request = incoming
+          $('caller').textContent = incoming.peerId
+          showStatus('Incoming call')
+          update()
+
+          incoming.signal.addEventListener('abort', () => {
+            // Once accepted, startCall() reports the failure.
+            if (request === incoming && !attempt) {
+              endCall('They stopped calling')
+            }
+          })
+        })
+
+        $('call-form').onsubmit = event => {
+          event.preventDefault()
+          const peerId = $('peer-id').value.trim()
+          startCall((stream, signal) => peer.call(peerId, stream, {signal}))
+        }
+
+        $('accept').onclick = () => startCall(stream => request.accept(stream))
+
+        $('decline').onclick = () => {
+          request.reject()
+          endCall('Call declined')
+        }
+
+        $('hang-up').onclick = () => {
+          attempt?.abort()
+          request?.reject()
+          connection?.close()
+        }
+
+        update()
+      }
+
+      start().catch(error => showStatus(describe(error)))
+    </script>
+  </body>
+</html>

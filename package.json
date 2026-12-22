@@ -1,0 +1,51 @@
+{
+  "name": "tinypeer",
+  "version": "0.3.0",
+  "description": "Tiny, modern WebRTC library that works with PeerJS servers",
+  "keywords": [
+    "browser",
+    "p2p",
+    "peer",
+    "peerjs",
+    "rtc",
+    "video",
+    "webrtc"
+  ],
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": "./dist/index.js",
+  "scripts": {
+    "build": "tsdown",
+    "examples": "pnpm build && node scripts/examples.ts",
+    "format": "oxfmt --check .",
+    "format:write": "oxfmt .",
+    "lint": "oxlint --type-aware --type-check .",
+    "size": "node scripts/size.ts",
+    "test": "pnpm test:unit && pnpm test:e2e",
+    "test:e2e": "playwright test",
+    "test:unit": "node --test --test-force-exit 'test/unit/*.test.ts'",
+    "typecheck": "tsc && tsc -p test",
+    "verify": "pnpm format && pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm size"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "peer": "1.0.2",
+    "peerjs": "1.5.5",
+    "tsdown": "0.23.11",
+    "typescript": "7.1.2",
+    "werift": "0.29.4"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.30.1"
+}

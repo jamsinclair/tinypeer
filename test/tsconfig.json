@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "isolatedDeclarations": false,
+    "allowJs": true,
+    "types": ["node"]
+  },
+  "include": [".", "../scripts", "../*.config.ts"]
+}
