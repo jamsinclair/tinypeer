@@ -1,416 +1,767 @@
-# TinyPeer
+# TinyPeer 🍐
 
 [![npm version](https://img.shields.io/npm/v/tinypeer.svg)](https://www.npmjs.com/package/tinypeer)
-[![license](https://img.shields.io/npm/l/tinypeer.svg)](https://github.com/jamsinclair/tinypeer/blob/main/LICENSE.md)
+[![license](https://img.shields.io/npm/l/tinypeer.svg)](#license)
 [![bundlephobia minzipped size](https://badgen.net/bundlephobia/minzip/tinypeer)](https://bundlephobia.com/package/tinypeer)
 
-> [!WARNING]  
-> This project is in early development. The API may change before a stable 1.0 release. Use with caution in production.
+A minimalistic, peer-to-peer WebRTC library for the browser. Works with PeerJS
+servers.
 
-A minimalistic, peer-to-peer WebRTC library for the browser. Compatible with PeerJS servers.
+A younger sibling to [PeerJS](https://github.com/peers/peerjs) focused on
+simplicity, modern features, and a tiny bundle size.
 
-A younger sibling to [PeerJS](https://github.com/peers/peerjs) focused on simplicity, modern features, and a tiny bundle size.
+Also see:
+
+- [tinyroom 🏠](https://github.com/jamsinclair/tinyroom) - A tiny multiplayer
+  room library built on TinyPeer. Perfect for real-time games and collaborative
+  apps.
+- [tinyflag 🏁](https://github.com/jamsinclair/tinyflag) - A tiny signalling
+  server for tinypeer that is lightweight and easy to deploy
 
 ## Why TinyPeer?
 
 - **Simple** - Functional design, minimal API surface
-- **Modern** - ES2020+, TypeScript, ESM-only, Promise-based
-- **Full-featured** - Data channels + media streaming (audio/video)
-- **Tiny** - ~4.19 KB minified + gzipped
-- **Compatible** - Works with existing PeerJS servers
+- **Modern** - TypeScript, ESM-only, Promise-based
+- **Full-featured** - Messages of any size, plus audio and video calls
+- **Resilient** - Reconnects to the server for you
+- **Tiny** - ~4 KB minified + gzipped
 - **Zero dependencies**
 
-Build multiplayer games, collaborative tools, video chat apps, and real-time experiences without a backend.
+Build multiplayer games, collaborative tools, video chat apps, and real-time
+experiences without running your own backend.
+
+> [!NOTE]
+> TinyPeer shares PeerJS's servers, but not its protocol. Both ends of a
+> connection need to run TinyPeer.
 
 ## Installation
 
-```bash
+```sh
 npm install tinypeer
 ```
 
 ## Quick Start
 
-### Client connecting to peer
-
-```typescript
-import { createPeer } from 'tinypeer'
-
-const peer = await createPeer()
-
-const conn = await peer.connect('host-peer-id', {
-  metadata: { username: 'Alice' }
-})
-
-await conn.send({ message: 'Hello!' })
-
-conn.on('data', (data) => {
-  console.log('Received:', data)
-})
-```
-
 ### Host accepting connections
 
-```typescript
-import { createPeer } from 'tinypeer'
+```js
+import {createPeer} from 'tinypeer'
 
-const peer = await createPeer({ id: 'host-peer-id' })
+const peer = await createPeer({id: 'host-peer-id'})
 
-peer.on('connection', async (conn) => {
-  console.log(`${conn.peerId } connected`)
+peer.onConnect(async request => {
+  const conn = await request.accept()
+  console.log(`${conn.peerId} connected`)
 
-  await conn.send({ message: 'Welcome!' })
-
-  conn.on('data', (data) => {
-    console.log('Received:', data)
+  conn.onMessage(message => {
+    console.log('Received:', message)
   })
+
+  await conn.send({text: 'Welcome!'})
 })
 
 console.log(`Listening with ID: ${peer.id}`)
 ```
 
-## API
+### Client connecting to the host
 
-### `createPeer(options?): Promise<Peer>`
+```js
+import {createPeer} from 'tinypeer'
 
-Creates a new peer instance. Resolves when connected to the signaling server.
+const peer = await createPeer()
 
-```typescript
-const peer = await createPeer({
-  id: 'my-peer',           // Optional: auto-generated if not provided
-  host: '0.peerjs.com',    // Optional: PeerJS server host
-  port: 443,               // Optional: PeerJS server port
-  path: '/peerjs',         // Optional: PeerJS server path
-  key: 'peerjs',           // Optional: API key
-  secure: true,            // Optional: Use WSS/HTTPS
-  pingInterval: 5000,      // Optional: Heartbeat interval in ms
-  rtcConfig: {...},        // Optional: Custom RTCConfiguration 
+const conn = await peer.connect('host-peer-id', {
+  metadata: {username: 'Alice'}
 })
-```
 
-### `Peer`
-
-**Properties:**
-- `id` - Your peer ID
-
-**Methods:**
-- `connect(peerId, options?)` - Connect to another peer
-- `call(peerId, stream, options?)` - Call another peer with media
-- `disconnect()` - Close signaling connection
-- `destroy()` - Close all connections
-- `on('connection', handler)` - Handle incoming connections
-- `on('call', handler)` - Handle incoming calls
-
-#### `peer.connect(peerId, options?): Promise<Connection>`
-
-Initiates a connection to another peer. Resolves when the connection is open and ready.
-
-```typescript
-const conn = await peer.connect('other-peer', {
-  metadata: { username: 'Alice' },  // Optional: custom metadata
-  reliable: true,                   // Use reliable/ordered data channel
+conn.onMessage(message => {
+  console.log('Received:', message)
 })
+
+await conn.send({text: 'Hello!'})
 ```
-
-#### `peer.call(peerId, stream, options?): MediaConnection`
-
-Initiates a media call to another peer. Returns immediately with a MediaConnection object. The stream promise resolves when the remote peer answers and media is received.
-
-```typescript
-const localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-const call = peer.call('other-peer', localStream, {
-  metadata: { username: 'Alice' }
-})
-const remoteStream = await call.stream
-```
-
-#### `peer.on('connection', handler)`
-
-Fires when another peer connects to you for data. The connection is already open when this event fires.
-
-```typescript
-peer.on('connection', async (conn) => {
-  console.log(`${conn.peer} connected`)
-  console.log('Metadata:', conn.metadata)
-  await conn.send({ welcome: true })
-})
-```
-
-#### `peer.on('call', handler)`
-
-Fires when another peer calls you for media. The call is ready but not yet answered.
-
-```typescript
-peer.on('call', async (call) => {
-  console.log(`Call from ${call.peer}`)
-  const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-  await call.answer(stream)
-  const remoteStream = await call.stream
-})
-```
-
-#### `peer.disconnect()`
-
-Closes the signaling connection but keeps peer-to-peer connections alive.
-
-#### `peer.destroy()`
-
-Closes all connections and disconnects from the signaling server.
-
-### `Connection`
-
-**Properties:**
-- `peer` - Remote peer ID
-- `metadata` - Optional connection metadata
-
-**Methods:**
-- `send(data, metadata?)` - Send data to peer
-- `close()` - Close the connection
-- `on('data', handler)` - Handle incoming data
-- `on('close', handler)` - Handle connection close
-- `on('error', handler)` - Handle errors
-
-#### `connection.send(data, metadata?): Promise<void>`
-
-Sends data with optional metadata. Supports JSON objects, strings, and binary data (ArrayBuffer/TypedArray).
-
-```typescript
-// Send JSON
-await connection.send({ type: 'move', x: 10, y: 20 })
-
-// Send binary with metadata
-const imageData = new Uint8Array(imageBytes)
-await connection.send(imageData, {
-  filename: 'photo.jpg',
-  type: 'image/jpeg'
-})
-```
-
-**Note:** Binary data cannot be nested in JSON. Use the metadata parameter instead:
-
-```typescript
-// ❌ Won't work
-await connection.send({ image: new Uint8Array([...]) })
-
-// ✅ Works
-await connection.send(new Uint8Array([...]), { type: 'image' })
-```
-
-#### `connection.on('data', handler)`
-
-Fires when data is received from the remote peer.
-
-```typescript
-connection.on('data', (data, metadata) => {
-  console.log('Received:', data)
-
-  // Handle different data types
-  if (data instanceof Uint8Array) {
-    console.log('Binary data received:', data.byteLength, 'bytes')
-    if (metadata?.type === 'image/jpeg') {
-      displayImage(data, metadata.filename)
-    }
-  } else if (typeof data === 'string') {
-    console.log('String:', data)
-  } else {
-    console.log('JSON object:', data)
-  }
-})
-```
-
-#### `connection.on('close', handler)`
-
-Fires when the connection closes.
-
-#### `connection.on('error', handler)`
-
-Fires when a connection error occurs.
-
-#### `connection.close()`
-
-Closes the connection.
-
-### `MediaConnection`
-
-**Properties:**
-- `peer` - Remote peer ID
-- `metadata` - Optional call metadata
-- `stream` - Promise that resolves with remote MediaStream
-
-**Methods:**
-- `answer(stream?)` - Answer the call
-- `reject()` - Reject the call
-- `close()` - End the call
-- `on('stream', handler)` - Handle remote stream
-- `on('close', handler)` - Handle call close
-- `on('error', handler)` - Handle errors
-
-#### `call.stream: Promise<MediaStream>`
-
-Promise that resolves with the remote media stream. Rejects if call fails or is rejected.
-
-```typescript
-try {
-  const remoteStream = await call.stream
-  videoEl.srcObject = remoteStream
-} catch (error) {
-  console.log('Call failed:', error.message)
-}
-```
-
-#### `call.answer(stream?): Promise<void>`
-
-Answer an incoming call, optionally with a local stream.
-
-```typescript
-// With local stream
-const localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-await call.answer(localStream)
-
-// Without local stream (receive-only)
-await call.answer()
-```
-
-#### `call.reject(): Promise<void>`
-
-Reject an incoming call. The caller's `call.stream` promise will reject.
-
-```typescript
-peer.on('call', async (call) => {
-  if (!userAccepts) {
-    await call.reject()
-  }
-})
-```
-
-#### `call.on('stream', handler)`
-
-Fires when remote stream is received.
-
-#### `call.on('close', handler)`
-
-Fires when the call closes.
-
-#### `call.on('error', handler)`
-
-Fires when a call error occurs.
-
-#### `call.close()`
-
-End the call.
 
 ## Examples
 
-### Video Call
+### Video call
 
-```typescript
-import { createPeer } from 'tinypeer'
+```js
+import {createPeer} from 'tinypeer'
 
-// Caller
-const caller = await createPeer({ id: 'alice' })
-const localStream = await navigator.mediaDevices.getUserMedia({
+// Alice calls Bob
+const alice = await createPeer({id: 'alice'})
+const camera = await navigator.mediaDevices.getUserMedia({
   video: true,
   audio: true
 })
 
-localVideoEl.srcObject = localStream
+const conn = await alice.call('bob', camera)
+remoteVideoEl.srcObject = conn.stream ?? null
 
-const call = caller.call('bob', localStream)
-const remoteStream = await call.stream
-remoteVideoEl.srcObject = remoteStream
+// Turn the camera off when the call ends
+conn.onClose(() => camera.getTracks().forEach(track => track.stop()))
+```
 
-// Callee (separate peer)
-const callee = await createPeer({ id: 'bob' })
+```js
+import {createPeer} from 'tinypeer'
 
-callee.on('call', async (call) => {
-  const localStream = await navigator.mediaDevices.getUserMedia({
+// Bob answers, on another device
+const bob = await createPeer({id: 'bob'})
+
+bob.onCall(async request => {
+  if (!confirm(`Answer ${request.peerId}?`)) {
+    request.reject()
+    return
+  }
+
+  const camera = await navigator.mediaDevices.getUserMedia({
     video: true,
     audio: true
   })
+  const stopCamera = () => camera.getTracks().forEach(track => track.stop())
 
-  await call.answer(localStream)
-
-  const remoteStream = await call.stream
-  remoteVideoEl.srcObject = remoteStream
+  try {
+    const conn = await request.accept(camera)
+    remoteVideoEl.srcObject = conn.stream ?? null
+    conn.onClose(stopCamera)
+  } catch (error) {
+    // Alice may have given up while we were getting ready
+    stopCamera()
+    console.error(error)
+  }
 })
-
-// Variations:
-// Audio only: { audio: true, video: false }
-// Screen share: navigator.mediaDevices.getDisplayMedia({ video: true })
-// Receive only: await call.answer() without a stream
 ```
 
-### Broadcasting to Multiple Peers
+Some variations:
 
-```typescript
-import { createPeer } from 'tinypeer'
+- **Audio only:** `getUserMedia({audio: true})`
+- **Screen share:** `navigator.mediaDevices.getDisplayMedia({video: true})`
+- **Receive only:** `request.accept()` or `peer.call('bob')` without a stream
 
-const host = await createPeer({ id: 'room-host' })
-const connections = new Map()
+A call is an ordinary connection, so you can send messages during it too.
 
-host.on('connection', async (conn) => {
-  connections.set(conn.peer, conn)
+### Broadcasting to multiple peers
 
-  conn.on('data', (data) => {
-    // Broadcast to all other peers
-    for (const [id, connection] of connections) {
-      if (id !== conn.peer) {
-        connection.send({ from: conn.peer, data })
+```js
+import {createPeer} from 'tinypeer'
+
+const host = await createPeer({id: 'room-host'})
+
+host.onConnect(async request => {
+  const conn = await request.accept()
+
+  // Pass each message on to everyone else
+  conn.onMessage(message => {
+    for (const other of host.connections) {
+      if (other !== conn) {
+        other.send({from: conn.peerId, message}).catch(console.error)
       }
     }
   })
-
-  conn.on('close', () => {
-    connections.delete(conn.peer)
-  })
 })
 ```
 
-For more examples, see the [`examples/`](examples/) directory.
+To send everyone home but stay online, close each connection. To leave
+completely, use `host.close()`.
+
+```js
+for (const conn of peer.connections) {
+  conn.close()
+}
+```
+
+### Run them locally
+
+The [`examples/`](examples/) directory has a chat and a video call:
+
+```sh
+pnpm install
+pnpm examples
+```
+
+## API
+
+Every `on...` method returns a function that removes the handler. If something
+arrives before you've added a handler, it waits for you. The exception is
+`onStatusChange`, which only reports changes from then on.
+
+### `createPeer(options?): Promise<Peer>`
+
+Creates a new peer. Resolves when it's connected to the signaling server.
+
+```js
+const peer = await createPeer({
+  id: 'my-peer', // Random if not provided
+  server: 'https://0.peerjs.com', // PeerJS server, including any path
+  key: 'peerjs', // The server's API key
+  rtcConfig: {iceServers: [{urls: 'stun:stun.example.com'}]}, // Custom RTCConfiguration
+  maxRetryDelayMs: 30_000, // Longest wait between attempts to reach the server again
+  maxMessageSize: 64 * 1024 * 1024, // Largest message to receive, in bytes
+  stayOnline: true // Never go idle. Default: true if you set an id, otherwise false
+})
+```
+
+All of these are optional. By default you get the public PeerJS cloud server and
+its STUN and TURN servers. There's also `rtcPolyfill`, for [Node](#node).
+
+Anyone who knows your ID can send you a request, so use hard-to-guess IDs and
+check who's asking before you accept. At most 20 requests can wait for an answer
+at once. Any more are declined straight away.
+
+### `Peer`
+
+**Properties:**
+
+- `id` - Your peer ID
+- `status` - `'online'`, `'offline'`, [`'idle'`](#going-idle) or `'closed'`
+- `connections` - A read-only array of your open connections, including calls
+
+**Methods:**
+
+- `connect(peerId, options?)` - Connect to another peer
+- `call(peerId, stream?, options?)` - Call another peer with audio or video
+- `onConnect(handler)` - Handle incoming connections
+- `onCall(handler)` - Handle incoming calls
+- `onStatusChange(handler)` - Know when you go offline or come back
+- `close()` - Close every connection and release your ID
+
+#### `peer.connect(peerId, options?): Promise<Connection>`
+
+Connects to another peer. Resolves when they've accepted and the connection is
+ready to use.
+
+```js
+const conn = await peer.connect('other-peer', {
+  metadata: {username: 'Alice'}, // Any JSON value, shown to the other side
+  reliable: true, // If false, messages may be lost or arrive out of order
+  signal: AbortSignal.timeout(10_000) // Cancels the attempt
+})
+```
+
+All of the options are optional, and `reliable` is on by default. Aborting
+rejects with the signal's own reason, just like `fetch`. Once the connection is
+open, the signal has no effect.
+
+#### `peer.call(peerId, stream?, options?): Promise<Connection>`
+
+Works like `connect()`, but with a stream. Leave the stream out if you only want
+to receive.
+
+```js
+const camera = await navigator.mediaDevices.getUserMedia({video: true})
+const conn = await peer.call('other-peer', camera, {
+  metadata: {username: 'Alice'}
+})
+videoEl.srcObject = conn.stream ?? null
+```
+
+#### `peer.onConnect(handler)` and `peer.onCall(handler)`
+
+Run when another peer wants to connect to you or call you. Nothing is open until
+you accept the [request](#connectionrequest).
+
+```js
+peer.onConnect(async request => {
+  console.log('Metadata:', request.metadata)
+  const conn = await request.accept()
+  await conn.send('Welcome!')
+})
+```
+
+#### `peer.onStatusChange(handler)`
+
+Runs when your connection to the server changes. If it drops, TinyPeer keeps
+retrying with the same ID, so there's nothing for you to do. Open connections
+carry on as normal.
+
+```js
+peer.onStatusChange((status, error) => {
+  console.log(status, error?.code) // For example: offline server-unavailable
+})
+```
+
+#### Going idle
+
+Once connected, peers talk directly and only need the server to be found by
+others. So a peer that only connects out, such as a player joining a game,
+leaves the server after about 5 seconds and its status becomes `'idle'`. Its
+connections carry on as normal.
+
+A peer goes idle when it:
+
+- has at least one open connection, and none still being made
+- has no `onConnect()` or `onCall()` handler
+- didn't choose its own `id`, as someone else could take it meanwhile
+
+Calling `connect()` or `call()`, or adding one of those handlers, brings it back
+with the same ID. Until then, others who try to reach it get `peer-unavailable`.
+Use `stayOnline: true` to turn this off, or `stayOnline: false` to allow it with
+your own `id`.
+
+### `ConnectionRequest`
+
+**Properties:**
+
+- `peerId` - Who's asking
+- `metadata` - The metadata they sent, if any
+- `signal` - An `AbortSignal` that aborts if the request ends without a
+  connection
+
+**Methods:**
+
+- `accept(stream?)` - Accept, and get a `Promise<Connection>`. Only calls can
+  take a stream
+- `reject()` - Decline. The other side's attempt rejects with the code
+  `rejected`
+
+The `signal` is handy for taking down your "incoming call" screen if the caller
+gives up:
+
+```js
+peer.onCall(request => {
+  incomingCallEl.showModal()
+  request.signal.addEventListener('abort', () => incomingCallEl.close())
+})
+```
+
+### `Connection`
+
+**Properties:**
+
+- `peerId` - Who's on the other side
+- `metadata` - The metadata passed to `connect()` or `call()`, if any. You can
+  [store your own](#connmetadata) here too
+- `stream` - The other side's `MediaStream`, or `undefined` if they aren't
+  sending one
+- `peerConnection` - The underlying `RTCPeerConnection`
+
+**Methods:**
+
+- `send(message, metadata?)` - Send a message
+- `onMessage(handler)` - Handle incoming messages
+- `onClose(handler)` - Handle the connection closing
+- `close()` - Close the connection
+
+#### `conn.metadata`
+
+Starts out as whatever the caller passed, on both sides. You can replace it with
+any JSON value to keep track of who's who:
+
+```js
+conn.metadata = {name: 'Alice', score: 0}
+
+// Later on
+for (const {peerId, metadata} of peer.connections) {
+  console.log(peerId, metadata)
+}
+```
+
+Your changes stay with you and aren't sent to the other side. The original value
+comes from the caller, so check it before you trust it.
+
+#### `conn.send(message, metadata?): Promise<void>`
+
+Sends a string, any JSON value, or binary data (`ArrayBuffer`, typed arrays,
+`Blob` or `File`). Resolves once the message has been handed to WebRTC, which
+doesn't confirm that it arrived.
+
+```js
+// Send JSON
+await conn.send({type: 'move', x: 10, y: 20})
+
+// Send binary with metadata
+await conn.send(file, {name: file.name, type: file.type})
+```
+
+**Note:** Binary data can't be nested in JSON. Use the metadata parameter
+instead:
+
+```js
+// ❌ Won't work
+await conn.send({image: new Uint8Array([1, 2, 3])})
+
+// ✅ Works
+await conn.send(new Uint8Array([1, 2, 3]), {type: 'image'})
+```
+
+#### `conn.onMessage(handler)`
+
+Runs when a message arrives. Binary data always arrives as a `Uint8Array`.
+
+```js
+conn.onMessage((message, metadata) => {
+  if (message instanceof Uint8Array) {
+    console.log('Binary:', message.byteLength, 'bytes', metadata)
+  } else if (typeof message === 'string') {
+    console.log('String:', message)
+  } else {
+    console.log('JSON:', message)
+  }
+})
+```
+
+In TypeScript, you can say what you're expecting:
+
+```ts
+type Chat = {name: string; text: string}
+
+conn.onMessage<Chat>(message => console.log(message.text))
+```
+
+This doesn't validate anything, so check messages from peers you don't trust.
+
+#### `conn.onClose(handler)`
+
+Runs when the connection closes. You only get an `error` if the connection was
+lost.
+
+```js
+conn.onClose(error => {
+  console.log(error ? `Lost: ${error.message}` : 'Closed')
+})
+```
+
+Lost connections aren't restarted, but you're free to connect again.
+
+#### `conn.close()`
+
+Closes the connection for both sides, after delivering any messages you've
+already sent. Media stops right away.
+
+### Errors
+
+When something goes wrong you get a `PeerError` with a `code`. Incorrect
+arguments give you a `TypeError` instead.
+
+```js
+import {createPeer, PeerError} from 'tinypeer'
+
+const peer = await createPeer()
+
+try {
+  await peer.connect('nobody')
+} catch (error) {
+  if (error instanceof PeerError) {
+    console.log(error.code) // 'peer-unavailable'
+  }
+}
+```
+
+| Code                 | Meaning                                              |
+| -------------------- | ---------------------------------------------------- |
+| `unavailable-id`     | Another peer has this ID.                            |
+| `server-unavailable` | The server can't be reached.                         |
+| `server-error`       | The server refused us, for example for a bad key.    |
+| `server-full`        | It is full. PeerServer sends `server-error`.         |
+| `peer-unavailable`   | No peer with that ID is online.                      |
+| `rejected`           | The other side declined.                             |
+| `timeout`            | No answer within 60 seconds.                         |
+| `connection-failed`  | A direct connection couldn't be made, or was lost.   |
+| `message-too-big`    | Too big for an unreliable connection, or to receive. |
+| `closed`             | The peer, request or connection is already closed.   |
+
+## Good to know
+
+### Messages
+
+- Large messages are split up and put back together for you. They're held in
+  memory at both ends, with no progress events. A message bigger than
+  `maxMessageSize` (64 MiB by default) closes the connection, with
+  `message-too-big` at the receiving end.
+- With `reliable: false`, a message has to fit in one 64 KiB frame, including a
+  small header. Otherwise `send()` rejects with `message-too-big`. To send more,
+  use a reliable connection, or split the data yourself and handle pieces that
+  go missing or arrive out of order.
+- Keep unreliable messages under about 1 KB if you can. Bigger ones travel as
+  several packets, and losing any one of them loses the whole message.
+- Normal JSON rules apply: a `Date` arrives as a string and a `Map` as `{}`. A
+  bare `undefined` or function throws a `TypeError`.
+- Only binary messages can have metadata. With JSON, put it in the message.
+- Lone surrogates in strings are replaced with `U+FFFD`, as `TextEncoder` does.
+
+### Calls
+
+- TinyPeer never stops your tracks. Turn the camera off yourself when you're
+  done.
+- Each side can send up to one audio and one video track.
+- You can't add a stream to an open connection. To share your screen alongside
+  your camera, make a second call. To swap one for the other, use
+  `replaceTrack()`:
+
+```js
+const screen = await navigator.mediaDevices.getDisplayMedia()
+const sender = conn.peerConnection
+  .getSenders()
+  .find(sender => sender.track?.kind === 'video')
+await sender?.replaceTrack(screen.getVideoTracks()[0] ?? null)
+```
+
+### Connections
+
+- A request has 60 seconds to be answered, then 30 seconds to open.
+- If the server goes silent, TinyPeer notices within about 30 seconds, or 5 when
+  the network returns, the page is shown again or you connect to someone.
+- If you're offline, new attempts wait for the server within those same 60
+  seconds. Retries are at most 30 seconds apart, or `maxRetryDelayMs` if you set
+  it. When the network returns or the page is shown again, TinyPeer retries
+  almost immediately.
+- Leaving the page closes your connections immediately.
+- To listen for events on `conn.peerConnection`, use `addEventListener()`.
+  TinyPeer uses its `on...` properties.
 
 ## Advanced
 
-### Custom Data Encoding
+### Running your own server
 
-For advanced serialization (MessagePack, CBOR, etc.), compression, or encryption, see [Custom Codecs](docs/custom-codecs.md).
+Run [tinyflag](https://github.com/jamsinclair/tinyflag), a tiny signalling
+server made for TinyPeer:
 
-### Data-Only Peer
+```sh
+docker run -p 127.0.0.1:8469:8469 --ulimit nofile=11200:11200 ghcr.io/jamsinclair/tinyflag:0.1
+```
 
-For applications that only need data channels (no video/audio), you can use `createDataPeer()` for a smaller bundle size:
+Then point TinyPeer at it:
 
-```typescript
-import { createDataPeer } from 'tinypeer'
+```js
+const peer = await createPeer({server: 'http://localhost:8469'})
+```
 
-const peer = await createDataPeer({ id: 'my-peer' })
+Pages served over HTTPS need an HTTPS server, so put a proxy such as Caddy or
+Cloudflare in front. See
+[HTTPS and proxies](https://github.com/jamsinclair/tinyflag#https-and-proxies)
+in the tinyflag README, which also covers settings and scaling.
 
-// All connection features work the same
-const conn = await peer.connect('other-peer')
-await conn.send({ message: 'Hello!' })
+TinyPeer also works with the
+[PeerServer](https://github.com/peers/peerjs-server), which is the `peer`
+package on npm:
 
-peer.on('connection', (conn) => {
-  console.log(`${conn.peer} connected`)
+```sh
+npx peer --port 9000
+```
+
+Then point TinyPeer at it:
+
+```js
+const peer = await createPeer({server: 'http://localhost:9000'})
+```
+
+### Node
+
+TinyPeer runs in Node 22 or later if you bring your own `RTCPeerConnection`, for
+example from [werift](https://github.com/shinyoshiaki/werift-webrtc). Only
+messages work there, not streams.
+
+```js
+import {createPeer} from 'tinypeer'
+import {RTCPeerConnection} from 'werift'
+
+const peer = await createPeer({rtcPolyfill: RTCPeerConnection})
+```
+
+## Upgrading from 0.2.0
+
+1.0.0 is a full rewrite, so there are a few things to change from 0.2.0, but
+most of it is renaming. In return, you get automatic reconnection, messages of
+any size, and calls that can carry messages too.
+
+The biggest change is that you now accept a connection before it opens:
+
+```js
+// Before
+peer.on('connection', conn => {
+  conn.on('data', data => console.log(data))
+})
+
+// After
+peer.onConnect(async request => {
+  const conn = await request.accept()
+  conn.onMessage(message => console.log(message))
 })
 ```
 
-**Benefits:**
-- Smaller bundle size 3.37KB (no media connection code)
-- Same API as `createPeer()` for data connections
-- Perfect for multiplayer games, chat apps, collaborative tools
+The rest should feel familiar:
 
-**What's different:**
-- No `call()` method - data connections only
-- No `on('call')` event - won't receive media calls
+| 0.2.0                                            | 1.0.0                                                                       |
+| ------------------------------------------------ | --------------------------------------------------------------------------- |
+| `host`, `port`, `path`, `secure`                 | One [`server`](#running-your-own-server) URL. Leave off the final `/peerjs` |
+| `token`, `pingInterval`                          | Gone. TinyPeer handles these itself                                         |
+| `codec`                                          | Gone. Encode to a `Uint8Array` yourself and send that                       |
+| `createDataPeer()`                               | `createPeer()`                                                              |
+| `connectionTimeout`                              | `signal: AbortSignal.timeout(ms)`                                           |
+| `conn.peer`, `call.peer`                         | `conn.peerId`, `request.peerId`                                             |
+| `conn.on('data', ...)`                           | `conn.onMessage(...)`                                                       |
+| `conn.on('close', ...)`, `conn.on('error', ...)` | `conn.onClose(error => ...)`                                                |
+| `conn.send(json, metadata)`                      | Only binary can have metadata. Put it in the message instead                |
+| `call = peer.call(id, stream)`                   | `conn = await peer.call(id, stream)`                                        |
+| `await call.stream`, `call.on('stream', ...)`    | `conn.stream`                                                               |
+| `peer.on('call', call => ...)`                   | `peer.onCall(request => ...)`                                               |
+| `call.answer(stream)`, `call.reject()`           | `conn = await request.accept(stream)`, `request.reject()`                   |
+| `call.close()` before an answer                  | Abort the `signal` you passed to `peer.call()`                              |
+| `peer.destroy()`                                 | `peer.close()`                                                              |
+| `peer.disconnect()`                              | `peer.close()`. Both close your connections                                 |
+| `MediaConnection`, `CallOptions` types           | `Connection`, `ConnectOptions`                                              |
 
-### Migrating from PeerJS
+A few things behave differently too:
 
-See the [Migration Guide](docs/migrating-from-peerjs.md) for API differences and examples.
-  
+- Handlers add up. Adding a second one no longer replaces the first, and each
+  `on...` method returns a function that removes its handler.
+- Open connections carry on if the server goes away, instead of closing.
+- With `reliable: false`, messages can now arrive out of order, and each has to
+  fit in 64 KiB.
+- Calls take at most one audio and one video track.
+- Attempts wait up to 60 seconds for an answer, instead of 30 seconds overall.
+- The default `rtcConfig` includes PeerJS's TURN servers, which relay your
+  (encrypted) traffic when a direct connection isn't possible.
+- A peer that only connects to others may [go idle](#going-idle).
+
+One thing to plan for: 0.2.0 and 1.0.0 can't talk to each other, so update both
+ends together. If you get stuck, please
+[open an issue](https://github.com/jamsinclair/tinypeer/issues). Happy to help!
+
+## Migrating from PeerJS
+
+**Both ends must switch together.** A TinyPeer client and a `peerjs` client
+cannot connect to each other, even on the same server.
+
+The main difference is that TinyPeer uses promises where PeerJS uses events, and
+the receiving side accepts each connection. With PeerJS:
+
+```js
+import {Peer} from 'peerjs'
+
+const peer = new Peer()
+
+peer.on('open', () => {
+  const conn = peer.connect('the-other-peers-id')
+  conn.on('open', () => conn.send('hi'))
+  conn.on('data', data => console.log(data))
+  conn.on('error', error => console.error(error.type))
+})
+
+peer.on('connection', conn => {
+  conn.on('data', data => console.log(data))
+})
+
+peer.on('error', error => console.error(error.type))
+```
+
+With TinyPeer:
+
+```js
+import {createPeer} from 'tinypeer'
+
+const peer = await createPeer()
+
+peer.onConnect(async request => {
+  const conn = await request.accept()
+  conn.onMessage(message => console.log(message))
+})
+
+try {
+  const conn = await peer.connect('the-other-peers-id')
+  conn.onMessage(message => console.log(message))
+  await conn.send('hi')
+} catch (error) {
+  console.error(error.code)
+}
+```
+
+### Peer
+
+| PeerJS                                             | TinyPeer                                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `new Peer(id, options)` and `peer.on('open', ...)` | `await createPeer({id})`                                                                         |
+| `host`, `port`, `path`, `secure` options           | One `server` URL                                                                                 |
+| `config` option                                    | `rtcConfig`                                                                                      |
+| `key` option                                       | `key`                                                                                            |
+| `peer.id`                                          | `peer.id`                                                                                        |
+| `peer.on('disconnected', ...)`                     | `peer.onStatusChange(...)`                                                                       |
+| `peer.disconnect()`                                | No equivalent. Use `request.reject()` to turn people away, or `peer.close()` to leave completely |
+| `peer.reconnect()`                                 | Not needed: reconnection is automatic                                                            |
+| `peer.connections`                                 | `peer.connections`, an array of open connections                                                 |
+| `peer.destroy()`                                   | `peer.close()`                                                                                   |
+| `peer.on('error', ...)`                            | Rejected promises, `peer.onStatusChange(...)` and `conn.onClose(...)`                            |
+
+### Messages
+
+| PeerJS                                               | TinyPeer                                                               |
+| ---------------------------------------------------- | ---------------------------------------------------------------------- |
+| `conn = peer.connect(id)` and `conn.on('open', ...)` | `conn = await peer.connect(id)`                                        |
+| `peer.on('connection', conn => ...)`                 | `peer.onConnect(request => ...)`, then `conn = await request.accept()` |
+| `conn.peer`                                          | `conn.peerId`                                                          |
+| `conn.metadata`                                      | `conn.metadata`                                                        |
+| `conn.send(data)`                                    | `await conn.send(message)`                                             |
+| `conn.on('data', ...)`                               | `conn.onMessage(...)`                                                  |
+| `conn.close()`                                       | `conn.close()`                                                         |
+| `conn.on('close', ...)`, `conn.on('error', ...)`     | `conn.onClose(error => ...)`                                           |
+| `reliable` option, off by default                    | `reliable`, on by default. When off, messages can be lost              |
+| `serialization` option                               | Not needed: there is [one format](#messages)                           |
+
+### Calls
+
+A call is an ordinary connection, so everything in the table above works on it
+too.
+
+| PeerJS                           | TinyPeer                                     |
+| -------------------------------- | -------------------------------------------- |
+| `conn = peer.call(id, stream)`   | `conn = await peer.call(id, stream)`         |
+| `peer.on('call', conn => ...)`   | `peer.onCall(request => ...)`                |
+| `conn.answer(stream)`            | `conn = await request.accept(stream)`        |
+| `conn.close()` without answering | `request.reject()`                           |
+| `conn.on('stream', ...)`         | `conn.stream`, set once the promise resolves |
+
+### Error codes
+
+Read `error.code` instead of `error.type`. Codes keep their PeerJS names, except
+where one TinyPeer code covers several.
+
+| PeerJS                                     | TinyPeer                                                       |
+| ------------------------------------------ | -------------------------------------------------------------- |
+| `unavailable-id`                           | `unavailable-id`                                               |
+| `peer-unavailable`                         | `peer-unavailable`                                             |
+| `message-too-big`                          | `message-too-big`                                              |
+| `server-error`                             | `server-error`, or `server-unavailable` if it can't be reached |
+| `invalid-key`                              | `server-error`                                                 |
+| `network`, `socket-error`, `socket-closed` | `server-unavailable`                                           |
+| `webrtc`, `negotiation-failed`             | `connection-failed`                                            |
+| `disconnected`, `not-open-yet`             | `closed`                                                       |
+| `browser-incompatible`                     | A `TypeError` from `createPeer()`                              |
+| None                                       | `rejected`, `timeout`                                          |
+
+### Not supported
+
+- Talking to `peerjs` clients.
+- Bundled serializers such as BinaryPack and MessagePack are not supported.
+  Nested binary is not supported, and types such as `Date` are not preserved.
+  You can still import these libraries and use them manually and handle
+  serialization yourself.
+- `peer.disconnect()`, which leaves the server but keeps connections open.
+- `peer.listAllPeers()`.
+- The `label`, `token`, `pingInterval`, `referrerPolicy`, `sdpTransform`,
+  `debug` and `logFunction` options.
+- The `iceStateChanged` event. Listen on `conn.peerConnection`.
+
 ## Browser Support
 
 Aims to support all modern browsers with WebRTC support.
 
-Part of Peer.js's bundle size comes from support for old browsers and stabilising the WebRTC APIs across browsers. TinyPeer uses modern APIs and assumes a recent browser version (ES2020+).
+Part of PeerJS's bundle size comes from supporting old browsers and smoothing
+over their WebRTC differences. TinyPeer uses modern APIs and assumes a recent
+browser.
 
-If there is a notable browser quirk or bug, please [open an issue](https://github.com/jamsinclair/tinypeer/issues).
+If you run into a notable browser quirk or bug, please
+[open an issue](https://github.com/jamsinclair/tinypeer/issues).
+
+## Development
+
+```sh
+pnpm install
+pnpm exec playwright install chromium firefox
+pnpm verify
+```
+
+`pnpm verify` runs the format check, type check, lint, build, tests and size
+check.
 
 ## License
 
@@ -419,5 +770,6 @@ MIT
 ## Acknowledgements
 
 Inspired by:
+
 - [PeerJS](https://peerjs.com/)
 - [Trystero](https://github.com/dmotz/trystero)

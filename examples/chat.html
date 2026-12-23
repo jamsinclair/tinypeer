@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>tinypeer chat</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>Text chat</h1>
+    <p>Your ID: <code id="own-id">...</code></p>
+    <p>Link to share: <a id="share-link" target="_blank"></a></p>
+    <form id="connect-form">
+      <input
+        id="peer-id"
+        placeholder="Their ID"
+        aria-label="Their ID"
+        required
+      />
+      <button id="connect" disabled>Connect</button>
+      <button id="disconnect" type="button" disabled>Disconnect</button>
+    </form>
+    <p id="status" role="status">Reaching the server...</p>
+    <ul id="log"></ul>
+    <form id="message-form">
+      <input id="text" placeholder="Message" aria-label="Message" required />
+      <button id="send" disabled>Send</button>
+    </form>
+
+    <script type="module">
+      import {createPeer, PeerError} from '/dist/index.js'
+
+      const $ = id => document.getElementById(id)
+
+      const errorTexts = {
+        'server-unavailable': 'The server cannot be reached',
+        'peer-unavailable': 'Nobody with that ID is online',
+        rejected: 'They are busy or declined',
+        timeout: 'They did not answer',
+        'connection-failed': 'The connection failed or was lost'
+      }
+
+      const describe = error =>
+        (error instanceof PeerError && errorTexts[error.code]) || error.message
+
+      const showStatus = text => ($('status').textContent = text)
+
+      const addLine = text => {
+        const line = document.createElement('li')
+        line.textContent = text
+        $('log').append(line)
+      }
+
+      let connection
+      let isConnecting = false
+
+      const update = () => {
+        $('connect').disabled = isConnecting || Boolean(connection)
+        $('disconnect').disabled = !connection
+        $('send').disabled = !connection
+      }
+
+      const useConnection = newConnection => {
+        connection = newConnection
+        connection.onMessage(message => {
+          // A peer can send JSON or bytes too. This chat only shows text.
+          if (typeof message === 'string') {
+            addLine(`Them: ${message}`)
+          }
+        })
+        connection.onClose(error => {
+          connection = undefined
+          showStatus(error ? describe(error) : 'Disconnected')
+          update()
+        })
+        showStatus(`Connected to ${connection.peerId}`)
+        update()
+      }
+
+      // Makes or accepts a connection, one at a time.
+      const open = async getConnection => {
+        isConnecting = true
+        showStatus('Connecting...')
+        update()
+
+        try {
+          useConnection(await getConnection())
+        } catch (error) {
+          showStatus(describe(error))
+        }
+
+        isConnecting = false
+        update()
+      }
+
+      const start = async () => {
+        const peer = await createPeer({
+          server: new URL('/peerjs', location.href)
+        })
+
+        const link = new URL(location.pathname, location.href)
+        link.searchParams.set('peer', peer.id)
+        $('own-id').textContent = peer.id
+        $('share-link').textContent = link.href
+        $('share-link').href = link.href
+        showStatus('Waiting for someone to connect')
+
+        peer.onStatusChange((status, error) =>
+          showStatus(error ? `${status}: ${describe(error)}` : status)
+        )
+
+        peer.onConnect(request => {
+          if (connection || isConnecting) {
+            request.reject()
+            return
+          }
+
+          open(() => request.accept())
+        })
+
+        $('connect-form').onsubmit = event => {
+          event.preventDefault()
+          open(() => peer.connect($('peer-id').value.trim()))
+        }
+
+        $('disconnect').onclick = () => connection.close()
+
+        $('message-form').onsubmit = async event => {
+          event.preventDefault()
+          const text = $('text').value
+
+          if (!connection) {
+            return
+          }
+
+          try {
+            await connection.send(text)
+            addLine(`You: ${text}`)
+            $('text').value = ''
+          } catch (error) {
+            showStatus(describe(error))
+          }
+        }
+
+        update()
+
+        const peerId = new URLSearchParams(location.search).get('peer')
+
+        if (peerId) {
+          $('peer-id').value = peerId
+          $('connect-form').requestSubmit()
+        }
+      }
+
+      start().catch(error => showStatus(describe(error)))
+    </script>
+  </body>
+</html>

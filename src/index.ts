@@ -1,12 +1,12 @@
-export { createPeer } from './peer.js'
-export { createDataPeer } from './data-peer.js'
+export {createPeer} from './peer.ts'
+export {PeerError} from './error.ts'
+export type {Connection} from './connection.ts'
+export type {PeerErrorCode} from './error.ts'
 export type {
-  Peer,
-  Connection,
-  MediaConnection,
-  PeerOptions,
+  ConnectionRequest,
   ConnectOptions,
-  CallOptions,
-  DataCodec,
-} from './types.js'
-export type { DataPeer } from './data-peer.js'
+  Peer,
+  PeerOptions,
+  PeerStatus
+} from './peer.ts'
+export type {JsonValue, Message, ReceivedMessage} from './wire.ts'

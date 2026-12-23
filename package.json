@@ -1,60 +1,51 @@
 {
   "name": "tinypeer",
-  "version": "0.2.0",
-  "description": "Tiny, modern WebRTC library compatible with PeerJS servers",
-  "author": "Jamie Sinclair <jamsinclair+npm@gmail.com> (https://jamie.tokyo)",
-  "repository": "github:jamsinclair/tinypeer",
-  "license": "MIT",
+  "version": "1.0.0",
+  "description": "Tiny, modern WebRTC library that works with PeerJS servers",
   "keywords": [
-    "webrtc",
-    "peer",
+    "browser",
     "p2p",
+    "peer",
     "peerjs",
-    "data-channels",
-    "peer.js",
-    "peer-to-peer",
-    "multiplayer",
-    "peerjs",
-    "peerjs alternative"
+    "rtc",
+    "video",
+    "webrtc"
   ],
-  "type": "module",
-  "main": "./dist/index.js",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
-  },
+  "license": "MIT",
   "files": [
     "dist"
   ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": "./dist/index.js",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && node scripts/bundle-size.js",
-    "examples": "vite examples",
-    "test": "vitest --browser chromium",
-    "test:unit": "vitest --project unit",
-    "test:chromium": "vitest --project integration --browser chromium",
-    "test:firefox": "vitest --project integration --browser firefox",
-    "test:coverage": "vitest --coverage --browser chromium",
-    "check": "prettier --check src tests examples && npm run typecheck",
-    "format": "prettier --write src tests examples",
-    "typecheck": "tsc --noEmit && tsc --noEmit --project tests/tsconfig.json"
+    "build": "tsdown",
+    "examples": "pnpm build && node scripts/examples.ts",
+    "format": "oxfmt --check .",
+    "format:write": "oxfmt .",
+    "lint": "oxlint --type-aware --type-check .",
+    "size": "node scripts/size.ts",
+    "test": "pnpm test:unit && pnpm test:e2e",
+    "test:e2e": "playwright test",
+    "test:unit": "node --test --test-force-exit 'test/unit/*.test.ts'",
+    "typecheck": "tsc && tsc -p test",
+    "verify": "pnpm format && pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm size"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@vitejs/plugin-basic-ssl": "^2.1.0",
-    "@vitest/browser": "^3.2.4",
-    "@vitest/coverage-v8": "^3.2.4",
-    "@vitest/ui": "^3.2.4",
-    "esbuild": "^0.25.10",
-    "peer": "^1.0.2",
-    "playwright": "^1.55.1",
-    "prettier": "^3.0.0",
-    "typescript": "^5.0.0",
-    "vite": "^7.0.0",
-    "vitest": "^3.0.0"
-  }
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "peer": "1.0.2",
+    "peerjs": "1.5.5",
+    "tsdown": "0.23.11",
+    "typescript": "7.1.2",
+    "werift": "0.29.4"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.30.1"
 }
