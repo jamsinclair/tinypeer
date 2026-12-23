@@ -1,18 +1,22 @@
-# TinyPeer
+# TinyPeer 🍐
 
 [![npm version](https://img.shields.io/npm/v/tinypeer.svg)](https://www.npmjs.com/package/tinypeer)
 [![license](https://img.shields.io/npm/l/tinypeer.svg)](#license)
 [![bundlephobia minzipped size](https://badgen.net/bundlephobia/minzip/tinypeer)](https://bundlephobia.com/package/tinypeer)
-
-> [!WARNING]
-> This project is in early development. The API may change before a stable 1.0
-> release. Use with caution in production.
 
 A minimalistic, peer-to-peer WebRTC library for the browser. Works with PeerJS
 servers.
 
 A younger sibling to [PeerJS](https://github.com/peers/peerjs) focused on
 simplicity, modern features, and a tiny bundle size.
+
+Also see:
+
+- [tinyroom 🏠](https://github.com/jamsinclair/tinyroom) - A tiny multiplayer
+  room library built on TinyPeer. Perfect for real-time games and collaborative
+  apps.
+- [tinyflag 🏁](https://github.com/jamsinclair/tinyflag) - A tiny signalling
+  server for tinypeer that is lightweight and easy to deploy
 
 ## Why TinyPeer?
 
@@ -465,7 +469,11 @@ try {
   `maxMessageSize` (64 MiB by default) closes the connection, with
   `message-too-big` at the receiving end.
 - With `reliable: false`, a message has to fit in one 64 KiB frame, including a
-  small header. Otherwise `send()` rejects with `message-too-big`.
+  small header. Otherwise `send()` rejects with `message-too-big`. To send more,
+  use a reliable connection, or split the data yourself and handle pieces that
+  go missing or arrive out of order.
+- Keep unreliable messages under about 1 KB if you can. Bigger ones travel as
+  several packets, and losing any one of them loses the whole message.
 - Normal JSON rules apply: a `Date` arrives as a string and a `Map` as `{}`. A
   bare `undefined` or function throws a `TypeError`.
 - Only binary messages can have metadata. With JSON, put it in the message.
@@ -505,11 +513,30 @@ await sender?.replaceTrack(screen.getVideoTracks()[0] ?? null)
 
 ### Running your own server
 
-Run a [PeerServer](https://github.com/peers/peerjs-server), which is the `peer`
+Run [tinyflag](https://github.com/jamsinclair/tinyflag), a tiny signalling
+server made for TinyPeer:
+
+```sh
+docker run -p 127.0.0.1:8469:8469 --ulimit nofile=11200:11200 ghcr.io/jamsinclair/tinyflag:0.1
+```
+
+Then point TinyPeer at it:
+
+```js
+const peer = await createPeer({server: 'http://localhost:8469'})
+```
+
+Pages served over HTTPS need an HTTPS server, so put a proxy such as Caddy or
+Cloudflare in front. See
+[HTTPS and proxies](https://github.com/jamsinclair/tinyflag#https-and-proxies)
+in the tinyflag README, which also covers settings and scaling.
+
+TinyPeer also works with the
+[PeerServer](https://github.com/peers/peerjs-server), which is the `peer`
 package on npm:
 
 ```sh
-npx --package=peer peerjs --port 9000
+npx peer --port 9000
 ```
 
 Then point TinyPeer at it:
@@ -517,9 +544,6 @@ Then point TinyPeer at it:
 ```js
 const peer = await createPeer({server: 'http://localhost:9000'})
 ```
-
-If the server runs under a path, include it, as in
-`'https://example.com/myapp'`. Pages served over HTTPS need an HTTPS server.
 
 ### Node
 
@@ -534,11 +558,11 @@ import {RTCPeerConnection} from 'werift'
 const peer = await createPeer({rtcPolyfill: RTCPeerConnection})
 ```
 
-## Upgrading from 0.3.0
+## Upgrading from 0.2.0
 
-Thanks for being an early adopter! 2.0.0 is a full rewrite, so there are a few
-things to change, but most of it is renaming. In return, you get automatic
-reconnection, messages of any size, and calls that can carry messages too.
+1.0.0 is a full rewrite, so there are a few things to change from 0.2.0, but
+most of it is renaming. In return, you get automatic reconnection, messages of
+any size, and calls that can carry messages too.
 
 The biggest change is that you now accept a connection before it opens:
 
@@ -557,21 +581,40 @@ peer.onConnect(async request => {
 
 The rest should feel familiar:
 
-| 0.3.0                                             | 2.0.0                                                                       |
-| ------------------------------------------------- | --------------------------------------------------------------------------- |
-| `host`, `port`, `path`, `secure`                  | One [`server`](#running-your-own-server) URL. Leave off the final `/peerjs` |
-| `conn.peer`                                       | `conn.peerId`                                                               |
-| `conn.on('close', ...)`, `conn.on('error', ...)`  | `conn.onClose(error => ...)`                                                |
-| `peer.call(id, stream)`, then `await call.stream` | `conn = await peer.call(id, stream)`, then `conn.stream`                    |
-| `peer.on('call', call => ...)`                    | `peer.onCall(request => ...)`                                               |
-| `call.answer(stream)`, `call.reject()`            | `request.accept(stream)`, `request.reject()`                                |
-| `connectionTimeout`                               | `signal: AbortSignal.timeout(ms)`                                           |
-| `peer.destroy()`                                  | `peer.close()`                                                              |
-| `peer.disconnect()`                               | `peer.close()`. Both close your connections                                 |
-| `createDataPeer()`                                | `createPeer()`                                                              |
-| `codec`                                           | Gone. Encode to a `Uint8Array` yourself and send that                       |
+| 0.2.0                                            | 1.0.0                                                                       |
+| ------------------------------------------------ | --------------------------------------------------------------------------- |
+| `host`, `port`, `path`, `secure`                 | One [`server`](#running-your-own-server) URL. Leave off the final `/peerjs` |
+| `token`, `pingInterval`                          | Gone. TinyPeer handles these itself                                         |
+| `codec`                                          | Gone. Encode to a `Uint8Array` yourself and send that                       |
+| `createDataPeer()`                               | `createPeer()`                                                              |
+| `connectionTimeout`                              | `signal: AbortSignal.timeout(ms)`                                           |
+| `conn.peer`, `call.peer`                         | `conn.peerId`, `request.peerId`                                             |
+| `conn.on('data', ...)`                           | `conn.onMessage(...)`                                                       |
+| `conn.on('close', ...)`, `conn.on('error', ...)` | `conn.onClose(error => ...)`                                                |
+| `conn.send(json, metadata)`                      | Only binary can have metadata. Put it in the message instead                |
+| `call = peer.call(id, stream)`                   | `conn = await peer.call(id, stream)`                                        |
+| `await call.stream`, `call.on('stream', ...)`    | `conn.stream`                                                               |
+| `peer.on('call', call => ...)`                   | `peer.onCall(request => ...)`                                               |
+| `call.answer(stream)`, `call.reject()`           | `conn = await request.accept(stream)`, `request.reject()`                   |
+| `call.close()` before an answer                  | Abort the `signal` you passed to `peer.call()`                              |
+| `peer.destroy()`                                 | `peer.close()`                                                              |
+| `peer.disconnect()`                              | `peer.close()`. Both close your connections                                 |
+| `MediaConnection`, `CallOptions` types           | `Connection`, `ConnectOptions`                                              |
 
-One thing to plan for: 0.3.0 and 2.0.0 can't talk to each other, so update both
+A few things behave differently too:
+
+- Handlers add up. Adding a second one no longer replaces the first, and each
+  `on...` method returns a function that removes its handler.
+- Open connections carry on if the server goes away, instead of closing.
+- With `reliable: false`, messages can now arrive out of order, and each has to
+  fit in 64 KiB.
+- Calls take at most one audio and one video track.
+- Attempts wait up to 60 seconds for an answer, instead of 30 seconds overall.
+- The default `rtcConfig` includes PeerJS's TURN servers, which relay your
+  (encrypted) traffic when a direct connection isn't possible.
+- A peer that only connects to others may [go idle](#going-idle).
+
+One thing to plan for: 0.2.0 and 1.0.0 can't talk to each other, so update both
 ends together. If you get stuck, please
 [open an issue](https://github.com/jamsinclair/tinypeer/issues). Happy to help!
 
@@ -651,7 +694,7 @@ try {
 | `conn.on('data', ...)`                               | `conn.onMessage(...)`                                                  |
 | `conn.close()`                                       | `conn.close()`                                                         |
 | `conn.on('close', ...)`, `conn.on('error', ...)`     | `conn.onClose(error => ...)`                                           |
-| `reliable` option, off by default                    | `reliable`, on by default                                              |
+| `reliable` option, off by default                    | `reliable`, on by default. When off, messages can be lost              |
 | `serialization` option                               | Not needed: there is [one format](#messages)                           |
 
 ### Calls
@@ -688,8 +731,10 @@ where one TinyPeer code covers several.
 ### Not supported
 
 - Talking to `peerjs` clients.
-- BinaryPack, MessagePack and custom serializers. Nested binary is not
-  supported, and types such as `Date` are not preserved.
+- Bundled serializers such as BinaryPack and MessagePack are not supported.
+  Nested binary is not supported, and types such as `Date` are not preserved.
+  You can still import these libraries and use them manually and handle
+  serialization yourself.
 - `peer.disconnect()`, which leaves the server but keeps connections open.
 - `peer.listAllPeers()`.
 - The `label`, `token`, `pingInterval`, `referrerPolicy`, `sdpTransform`,

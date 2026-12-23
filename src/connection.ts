@@ -250,7 +250,7 @@ export const createLink = ({
         if (!reliable && frames.length > 1) {
           throw new PeerError(
             'message-too-big',
-            'Unreliable messages must fit in 64 KiB'
+            'Unreliable messages must fit in 64 KiB. Use a reliable connection for larger ones'
           )
         }
 
