@@ -19,7 +19,9 @@ styles.
 
 Visitors to the homepage chase a coin together. `coins.js` draws it, and a Node
 peer in `scripts/coins/` runs the game and sends everyone its state. It's off
-for touch screens and for people who prefer reduced motion.
+for touch screens and for people who prefer reduced motion. It loads after the
+page does, and a button in the corner hides it until it's shown again. The host
+takes up to 30 players at once, set by `maxPlayers` in `host.ts`.
 
 Keep the host running somewhere with outgoing UDP, using a process manager. It
 needs Node 22.18 or later:

@@ -8,6 +8,7 @@ const hostId = globalThis.coinHostId ?? 'tinypeer-site-coins-e6bb342a7985580e'
 const server = globalThis.coinServer
 const connectTimeoutMs = 15_000
 const retryDelayMs = 30_000
+const hiddenKey = 'coins-hidden'
 
 const fontFamily = 'ui-monospace, Menlo, Consolas, monospace'
 const spinFrameMs = 150
@@ -105,10 +106,10 @@ const createScreen = () => {
     const y = spot.y * innerHeight
     // Unlike hsl(), every hue is as easy to see on light and dark pages.
     context.fillStyle = `oklch(0.65 0.19 ${hue})`
-    context.font = `bold 6px ${fontFamily}`
-    drawLines(cursorArt, x, y - 4, 5)
-    context.font = `bold 12px ${fontFamily}`
-    context.fillText(id === state.you ? `you: ${score}` : score, x + 14, y + 42)
+    context.font = `bold 5px ${fontFamily}`
+    drawLines(cursorArt, x, y - 3, 4)
+    context.font = `bold 10px ${fontFamily}`
+    context.fillText(id === state.you ? `you: ${score}` : score, x + 12, y + 34)
   }
 
   const draw = now => {
@@ -152,8 +153,16 @@ const createScreen = () => {
   }
 }
 
-/** Resolves once the host has closed the connection, or it was lost. */
-const play = async mouse => {
+const pageLoaded = async () => {
+  if (document.readyState !== 'complete') {
+    await new Promise(resolve =>
+      addEventListener('load', resolve, {once: true})
+    )
+  }
+}
+
+/** Resolves once we leave, the host closes the connection, or it's lost. */
+const play = async (mouse, leaveSignal, onJoin) => {
   const {createPeer} = await import('./tinypeer.js')
   const peer = await createPeer({server})
 
@@ -161,9 +170,13 @@ const play = async mouse => {
     const host = await peer.connect(hostId, {
       // A late position is useless, so don't wait for lost ones.
       reliable: false,
-      signal: AbortSignal.timeout(connectTimeoutMs)
+      signal: AbortSignal.any([
+        leaveSignal,
+        AbortSignal.timeout(connectTimeoutMs)
+      ])
     })
     const screen = createScreen()
+    onJoin()
 
     host.onMessage(state => {
       screen.show(state)
@@ -175,7 +188,10 @@ const play = async mouse => {
       }
     })
 
-    await new Promise(resolve => host.onClose(resolve))
+    await new Promise(resolve => {
+      host.onClose(resolve)
+      leaveSignal.addEventListener('abort', resolve)
+    })
     screen.remove()
   } finally {
     peer.close()
@@ -183,8 +199,40 @@ const play = async mouse => {
 }
 
 const start = async () => {
+  // Keeps the game from competing with the page for the network and CPU.
+  await pageLoaded()
+
   const mouse = {x: 0, y: 0}
   let onMove
+  let isPlaying = false
+  let isHidden = localStorage.getItem(hiddenKey) !== null
+  let leaving = new AbortController()
+
+  const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.className = 'coins-toggle'
+
+  const updateToggle = () => {
+    toggle.textContent = isHidden ? 'Show coin game' : 'Hide coin game'
+    // Without a game, there is nothing to hide.
+    toggle.hidden = !isPlaying && !isHidden
+  }
+
+  toggle.addEventListener('click', () => {
+    isHidden = !isHidden
+
+    if (isHidden) {
+      localStorage.setItem(hiddenKey, '')
+      leaving.abort()
+    } else {
+      localStorage.removeItem(hiddenKey)
+      leaving = new AbortController()
+    }
+
+    updateToggle()
+  })
+  updateToggle()
+  document.body.append(toggle)
 
   addEventListener('pointermove', ({clientX, clientY}) => {
     mouse.x = roundFraction(clientX / innerWidth)
@@ -196,13 +244,27 @@ const start = async () => {
   while (true) {
     await new Promise(resolve => (onMove = resolve))
 
+    if (isHidden) {
+      continue
+    }
+
+    const {signal} = leaving
+
     try {
-      await play(mouse)
+      await play(mouse, signal, () => {
+        isPlaying = true
+        updateToggle()
+      })
     } catch (error) {
       console.debug('Could not join the coin game', error)
     }
 
-    await delay(retryDelayMs)
+    isPlaying = false
+    updateToggle()
+
+    if (!signal.aborted) {
+      await delay(retryDelayMs)
+    }
   }
 }
 

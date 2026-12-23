@@ -30,9 +30,11 @@ export const startCoinHost = async (
   })
   const game = createCoinGame()
   const players = new Set<Player>()
+  let joiningCount = 0
 
   const addPlayer = async (request: ConnectionRequest): Promise<void> => {
-    const conn = await request.accept()
+    joiningCount++
+    const conn = await request.accept().finally(() => joiningCount--)
     const player = {id: game.join(), conn, isSending: false}
     players.add(player)
     conn.onMessage(message => game.steer(player.id, message))
@@ -60,7 +62,7 @@ export const startCoinHost = async (
   }
 
   peer.onConnect(request => {
-    if (players.size >= maxPlayers) {
+    if (players.size + joiningCount >= maxPlayers) {
       request.reject()
       return
     }
