@@ -1,0 +1,14 @@
+/index.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: <https://tinypeer.netlify.app/>; rel="canonical"
+
+/peerjs-alternative/index.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: <https://tinypeer.netlify.app/peerjs-alternative/>; rel="canonical"
+
+/migrate-from-peerjs/index.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: <https://tinypeer.netlify.app/migrate-from-peerjs/>; rel="canonical"
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8

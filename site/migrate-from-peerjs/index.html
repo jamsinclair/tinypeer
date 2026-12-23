@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Migrate from PeerJS to TinyPeer: a step-by-step guide</title>
+    <meta
+      name="description"
+      content="How to move a PeerJS app to TinyPeer: before and after code for messages and video calls, tables of every API change, and what is not supported."
+    />
+    <link
+      rel="canonical"
+      href="https://tinypeer.netlify.app/migrate-from-peerjs/"
+    />
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:url"
+      content="https://tinypeer.netlify.app/migrate-from-peerjs/"
+    />
+    <meta
+      property="og:title"
+      content="Migrate from PeerJS to TinyPeer: a step-by-step guide"
+    />
+    <meta
+      property="og:description"
+      content="How to move a PeerJS app to TinyPeer: before and after code for messages and video calls, tables of every API change, and what is not supported."
+    />
+    <meta property="og:image" content="https://tinypeer.netlify.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TinyPeer: tiny WebRTC libraries for peer-to-peer apps"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍐</text></svg>"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "TinyPeer",
+            "item": "https://tinypeer.netlify.app/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Migrate from PeerJS",
+            "item": "https://tinypeer.netlify.app/migrate-from-peerjs/"
+          }
+        ]
+      }
+    </script>
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="https://tinypeer.netlify.app/migrate-from-peerjs/index.md"
+    />
+    <script type="module" src="/markdown.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Breadcrumb">
+        <a href="/">TinyPeer 🍐</a> / Migrate from PeerJS
+      </nav>
+      <h1>How to migrate from PeerJS to TinyPeer</h1>
+      <nav class="markdown" aria-label="Markdown">
+        <button id="copy-markdown" type="button" hidden>
+          Copy as Markdown
+        </button>
+        <a href="index.md">View as Markdown</a>
+      </nav>
+    </header>
+    <main>
+      <p>
+        TinyPeer does the same job as PeerJS with promises instead of events.
+        You can keep your PeerJS server, but
+        <strong>both ends must switch together</strong>: a TinyPeer client and a
+        <code>peerjs</code> client can't connect to each other.
+      </p>
+      <p>
+        Still deciding? See
+        <a href="/peerjs-alternative/">how TinyPeer compares with PeerJS</a>.
+      </p>
+      <h2 id="before">Before you start</h2>
+      <p>
+        Check that your app doesn't rely on any of these, which TinyPeer doesn't
+        have:
+      </p>
+      <ul>
+        <li>Connections to <code>peerjs</code> clients you can't update.</li>
+        <li>
+          Binary data nested inside objects. Send it as its own message, with
+          metadata.
+        </li>
+        <li>
+          Types that JSON can't hold. A <code>Date</code> arrives as a string
+          and a <code>Map</code> as <code>{}</code>.
+        </li>
+        <li><code>peer.listAllPeers()</code>.</li>
+        <li>
+          <code>peer.disconnect()</code>, which leaves the server but keeps
+          connections open.
+        </li>
+        <li>
+          The <code>label</code>, <code>token</code>, <code>pingInterval</code>,
+          <code>referrerPolicy</code>, <code>sdpTransform</code>,
+          <code>debug</code> and <code>logFunction</code> options.
+        </li>
+      </ul>
+      <h2 id="install">1. Swap the package</h2>
+      <pre><code>npm uninstall peerjs
+npm install tinypeer</code></pre>
+      <p>TinyPeer is ESM-only and includes its own TypeScript types.</p>
+      <h2 id="messages">2. Update connections and messages</h2>
+      <p>
+        <code>connect()</code> returns a promise that resolves once the
+        connection is open. The receiving side now accepts each connection. With
+        PeerJS:
+      </p>
+      <pre><code>import {Peer} from 'peerjs'
+
+const peer = new Peer()
+
+peer.on('open', () =&gt; {
+  const conn = peer.connect('friend-id')
+  conn.on('open', () =&gt; conn.send('hi'))
+  conn.on('data', data =&gt; console.log(data))
+})
+
+peer.on('connection', conn =&gt; {
+  conn.on('data', data =&gt; console.log(data))
+})
+
+peer.on('error', error =&gt; console.error(error.type))</code></pre>
+      <p>With TinyPeer:</p>
+      <pre><code>import {createPeer} from 'tinypeer'
+
+const peer = await createPeer()
+
+peer.onConnect(async request =&gt; {
+  const conn = await request.accept()
+  conn.onMessage(message =&gt; console.log(message))
+})
+
+try {
+  const conn = await peer.connect('friend-id')
+  conn.onMessage(message =&gt; console.log(message))
+  await conn.send('hi')
+} catch (error) {
+  console.error(error.code)
+}</code></pre>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">PeerJS</th>
+            <th scope="col">TinyPeer</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>conn.on('open', ...)</code></td>
+            <td><code>conn = await peer.connect(id)</code></td>
+          </tr>
+          <tr>
+            <td><code>peer.on('connection', ...)</code></td>
+            <td>
+              <code>peer.onConnect(...)</code>, then
+              <code>await request.accept()</code>
+            </td>
+          </tr>
+          <tr>
+            <td><code>conn.on('data', ...)</code></td>
+            <td><code>conn.onMessage(...)</code></td>
+          </tr>
+          <tr>
+            <td>
+              <code>conn.on('close', ...)</code> and
+              <code>conn.on('error', ...)</code>
+            </td>
+            <td><code>conn.onClose(error =&gt; ...)</code></td>
+          </tr>
+          <tr>
+            <td><code>conn.send(data)</code></td>
+            <td><code>await conn.send(message)</code></td>
+          </tr>
+          <tr>
+            <td><code>conn.peer</code></td>
+            <td><code>conn.peerId</code></td>
+          </tr>
+          <tr>
+            <td><code>conn.metadata</code>, <code>conn.close()</code></td>
+            <td>The same</td>
+          </tr>
+          <tr>
+            <td><code>reliable</code>, off by default</td>
+            <td>
+              <code>reliable</code>, on by default. When off, messages can be
+              lost
+            </td>
+          </tr>
+          <tr>
+            <td><code>serialization</code> option</td>
+            <td>Not needed: there is one format</td>
+          </tr>
+        </tbody>
+      </table>
+      <h2 id="calls">3. Update video and audio calls</h2>
+      <p>
+        A call is an ordinary connection, so it can carry messages too. The
+        other side's stream is ready when the promise resolves. With PeerJS:
+      </p>
+      <pre><code>const call = peer.call('friend-id', camera)
+call.on('stream', stream =&gt; (video.srcObject = stream))
+
+peer.on('call', call =&gt; {
+  call.answer(camera)
+  call.on('stream', stream =&gt; (video.srcObject = stream))
+})</code></pre>
+      <p>With TinyPeer:</p>
+      <pre><code>const conn = await peer.call('friend-id', camera)
+video.srcObject = conn.stream
+
+peer.onCall(async request =&gt; {
+  const conn = await request.accept(camera)
+  video.srcObject = conn.stream
+})</code></pre>
+      <p>
+        To decline a call, use <code>request.reject()</code> where PeerJS has
+        <code>call.close()</code>. Each side can send up to one audio and one
+        video track.
+      </p>
+      <h2 id="server">4. Update the server settings</h2>
+      <p>
+        Skip this if you use the free public PeerJS server: it's the default
+        here too. Otherwise, <code>host</code>, <code>port</code>,
+        <code>path</code> and <code>secure</code> become one URL:
+      </p>
+      <pre><code>// PeerJS
+new Peer('my-id', {
+  host: 'example.com',
+  port: 443,
+  path: '/chat',
+  secure: true
+})
+
+// TinyPeer
+await createPeer({id: 'my-id', server: 'https://example.com/chat'})</code></pre>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">PeerJS</th>
+            <th scope="col">TinyPeer</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>config</code></td>
+            <td><code>rtcConfig</code></td>
+          </tr>
+          <tr>
+            <td><code>key</code></td>
+            <td><code>key</code></td>
+          </tr>
+          <tr>
+            <td><code>peer.on('disconnected', ...)</code></td>
+            <td><code>peer.onStatusChange(...)</code></td>
+          </tr>
+          <tr>
+            <td><code>peer.reconnect()</code></td>
+            <td>Not needed: it reconnects for you</td>
+          </tr>
+          <tr>
+            <td><code>peer.connections</code>, an object</td>
+            <td><code>peer.connections</code>, an array of open connections</td>
+          </tr>
+          <tr>
+            <td><code>peer.destroy()</code></td>
+            <td><code>peer.close()</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <h2 id="errors">5. Update error handling</h2>
+      <p>
+        Failures reject the promise you're waiting on, instead of arriving at
+        <code>peer.on('error')</code>. Read <code>error.code</code> instead of
+        <code>error.type</code>.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">PeerJS</th>
+            <th scope="col">TinyPeer</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <code>unavailable-id</code>, <code>peer-unavailable</code>,
+              <code>message-too-big</code>
+            </td>
+            <td>The same</td>
+          </tr>
+          <tr>
+            <td><code>server-error</code></td>
+            <td>
+              <code>server-error</code>, or <code>server-unavailable</code> if
+              it can't be reached
+            </td>
+          </tr>
+          <tr>
+            <td><code>invalid-key</code></td>
+            <td><code>server-error</code></td>
+          </tr>
+          <tr>
+            <td>
+              <code>network</code>, <code>socket-error</code>,
+              <code>socket-closed</code>
+            </td>
+            <td><code>server-unavailable</code></td>
+          </tr>
+          <tr>
+            <td><code>webrtc</code>, <code>negotiation-failed</code></td>
+            <td><code>connection-failed</code></td>
+          </tr>
+          <tr>
+            <td><code>disconnected</code>, <code>not-open-yet</code></td>
+            <td><code>closed</code></td>
+          </tr>
+          <tr>
+            <td><code>browser-incompatible</code></td>
+            <td>A <code>TypeError</code> from <code>createPeer()</code></td>
+          </tr>
+          <tr>
+            <td>None</td>
+            <td><code>rejected</code>, <code>timeout</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <h2 id="release">6. Release both ends together</h2>
+      <p>
+        Old tabs still running PeerJS can't reach new ones, so ask people to
+        refresh after you deploy. If you have separate apps, such as a website
+        and a kiosk, update them at the same time.
+      </p>
+      <p>
+        The
+        <a href="https://github.com/jamsinclair/tinypeer#api">API reference</a>
+        covers everything else. If something is missing from this guide, please
+        <a href="https://github.com/jamsinclair/tinypeer/issues"
+          >open an issue</a
+        >.
+      </p>
+    </main>
+    <footer>
+      <p>
+        MIT licensed. Made by
+        <a href="https://github.com/jamsinclair">Jamie Sinclair</a>. Not
+        affiliated with PeerJS.
+      </p>
+    </footer>
+  </body>
+</html>

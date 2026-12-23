@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TinyPeer: a tiny WebRTC P2P library and PeerJS alternative</title>
+    <meta
+      name="description"
+      content="Tiny open source WebRTC libraries for peer-to-peer (P2P) apps. TinyPeer is a 5 KB PeerJS alternative, TinyRoom adds multiplayer rooms, and tinyflag is a signalling server."
+    />
+    <link rel="canonical" href="https://tinypeer.netlify.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tinypeer.netlify.app/" />
+    <meta property="og:title" content="TinyPeer: tiny WebRTC P2P libraries" />
+    <meta
+      property="og:description"
+      content="Peer-to-peer data, video and multiplayer rooms for the browser. A modern, 5 KB alternative to PeerJS."
+    />
+    <meta property="og:image" content="https://tinypeer.netlify.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TinyPeer: tiny WebRTC libraries for peer-to-peer apps"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍐</text></svg>"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": "https://tinypeer.netlify.app/#tinypeer",
+            "name": "TinyPeer",
+            "description": "A WebRTC library for P2P messages, audio and video. A modern PeerJS alternative in under 5 KB.",
+            "url": "https://tinypeer.netlify.app/",
+            "codeRepository": "https://github.com/jamsinclair/tinypeer",
+            "sameAs": "https://www.npmjs.com/package/tinypeer",
+            "programmingLanguage": "TypeScript",
+            "license": "https://opensource.org/license/mit",
+            "author": {
+              "@type": "Person",
+              "@id": "https://github.com/jamsinclair#person",
+              "name": "Jamie Sinclair",
+              "url": "https://github.com/jamsinclair"
+            }
+          },
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": "https://tinypeer.netlify.app/#tinyroom",
+            "name": "TinyRoom",
+            "description": "Multiplayer rooms for the browser without a game server. One player's tab hosts the room and everyone else joins over WebRTC.",
+            "url": "https://tinypeer.netlify.app/#tinyroom",
+            "codeRepository": "https://github.com/jamsinclair/tinyroom",
+            "sameAs": "https://www.npmjs.com/package/tinyroom",
+            "programmingLanguage": "TypeScript",
+            "license": "https://opensource.org/license/mit",
+            "author": {
+              "@id": "https://github.com/jamsinclair#person"
+            }
+          },
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": "https://tinypeer.netlify.app/#tinyflag",
+            "name": "tinyflag",
+            "description": "A tiny, self-hosted WebRTC signalling server for TinyPeer apps.",
+            "url": "https://tinypeer.netlify.app/#tinyflag",
+            "codeRepository": "https://github.com/jamsinclair/tinyflag",
+            "programmingLanguage": "Rust",
+            "license": "https://opensource.org/license/mit",
+            "author": {
+              "@id": "https://github.com/jamsinclair#person"
+            }
+          }
+        ]
+      }
+    </script>
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="https://tinypeer.netlify.app/index.md"
+    />
+    <script type="module" src="/markdown.js"></script>
+    <script type="module" src="/coins.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>TinyPeer 🍐 Tiny WebRTC libraries for peer-to-peer apps</h1>
+      <nav class="markdown" aria-label="Markdown">
+        <button id="copy-markdown" type="button" hidden>
+          Copy as Markdown
+        </button>
+        <a href="index.md">View as Markdown</a>
+      </nav>
+      <p>
+        Connect browsers directly to each other for data, video calls and
+        multiplayer games. Three small, open source tools, inspired by PeerJS.
+      </p>
+      <pre
+        class="diagram"
+        role="img"
+        aria-label="Three peers connected directly to each other over WebRTC. Each also connects to tinyflag, the signalling server, which only helps them find each other."
+      >
+    .========================================.
+    v                                        v
++--------+          +--------+          +--------+
+|  peer  |&lt;========&gt;|  peer  |&lt;========&gt;|  peer  |
++--------+          +--------+          +--------+
+    :                   :                    :
+    :              +----------+              :
+    :..............| tinyflag |..............:
+                   +----------+
+
+&lt;==&gt; WebRTC: data flows directly between peers
+.... signalling: only helps peers find each other
+</pre>
+    </header>
+
+    <main>
+      <h2 id="tinypeer">tinypeer 🍐</h2>
+      <p>
+        <strong>A modern PeerJS alternative in under 5 KB.</strong> A WebRTC
+        library for P2P messages, audio and video. Promise-based, written in
+        TypeScript, with zero dependencies. It works with existing PeerJS
+        servers, including the free public one.
+      </p>
+      <pre><code>npm install tinypeer</code></pre>
+      <pre><code>import {createPeer} from 'tinypeer'
+
+const peer = await createPeer()
+const conn = await peer.connect('friend-id')
+
+conn.onMessage(console.log)
+await conn.send({text: 'Hello!'})</code></pre>
+      <h3 id="size">How much smaller than PeerJS?</h3>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Library</th>
+            <th scope="col">Minified + gzipped</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">tinypeer 1.0.0</th>
+            <td>4.7 KB</td>
+          </tr>
+          <tr>
+            <th scope="row">peerjs 1.5.5</th>
+            <td>22.7 KB</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Both use gzip level 9. TinyPeer is measured by
+        <a
+          href="https://github.com/jamsinclair/tinypeer/blob/main/scripts/size.ts"
+          >its size script</a
+        >, and PeerJS from its published <code>peerjs.min.js</code>. See
+        <a href="/peerjs-alternative/">how TinyPeer compares with PeerJS</a>.
+      </p>
+      <p>
+        <a href="https://github.com/jamsinclair/tinypeer">TinyPeer on GitHub</a>
+      </p>
+
+      <h2 id="tinyroom">tinyroom 🏠</h2>
+      <p>
+        <strong>Multiplayer rooms without a game server.</strong> One player's
+        tab hosts the room and everyone else joins over WebRTC. State syncs
+        itself, and players keep their place through a refresh. Under 9 KB,
+        TinyPeer included.
+      </p>
+      <pre><code>npm install tinyroom</code></pre>
+      <pre><code>import {createRoom} from 'tinyroom'
+import {game} from './game.js' // Your rules
+
+const room = await createRoom(game)
+
+room.onChange(state => draw(state))
+room.send('move', 1)</code></pre>
+      <p>
+        <a href="https://github.com/jamsinclair/tinyroom">TinyRoom on GitHub</a>
+      </p>
+
+      <h2 id="tinyflag">tinyflag 🏁</h2>
+      <p>
+        <strong>A tiny WebRTC signalling server.</strong> Host your own
+        alternative to PeerJS Server (PeerServer) for TinyPeer apps. Written in
+        Rust, it handles 10,000 connections on a server with 128 MB of memory.
+      </p>
+      <pre><code>docker run -p 127.0.0.1:8469:8469 \
+  --ulimit nofile=11200:11200 \
+  ghcr.io/jamsinclair/tinyflag:0.1</code></pre>
+      <p>
+        <a href="https://github.com/jamsinclair/tinyflag">tinyflag on GitHub</a>
+      </p>
+
+      <h2 id="faq">Questions</h2>
+      <h3>Is TinyPeer compatible with PeerJS?</h3>
+      <p>
+        With PeerJS servers, yes. With PeerJS clients, no: both ends of a
+        connection need TinyPeer. There is a
+        <a href="/migrate-from-peerjs/">guide to migrating from PeerJS</a>.
+      </p>
+      <h3>Does peer-to-peer WebRTC need a server?</h3>
+      <p>
+        Only a little. A signalling server helps peers find each other, then
+        data flows directly between them. Some strict networks also need a TURN
+        server to relay it. TinyPeer uses PeerJS's public servers by default, so
+        you can start without running any.
+      </p>
+      <h3>Which one do I need?</h3>
+      <p>
+        Use tinyroom for multiplayer games and shared state, and tinypeer for
+        chat, file sharing, video calls or your own protocol. Add tinyflag when
+        you want to run your own signalling server.
+      </p>
+    </main>
+
+    <footer>
+      <p>
+        MIT licensed. Made by
+        <a href="https://github.com/jamsinclair">Jamie Sinclair</a>. Not
+        affiliated with PeerJS.
+      </p>
+    </footer>
+  </body>
+</html>

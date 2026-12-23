@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TinyPeer vs PeerJS: a small, modern PeerJS alternative</title>
+    <meta
+      name="description"
+      content="How TinyPeer compares with PeerJS on size, API, reconnection and compatibility, and when PeerJS is still the better choice."
+    />
+    <link
+      rel="canonical"
+      href="https://tinypeer.netlify.app/peerjs-alternative/"
+    />
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:url"
+      content="https://tinypeer.netlify.app/peerjs-alternative/"
+    />
+    <meta
+      property="og:title"
+      content="TinyPeer vs PeerJS: a small, modern PeerJS alternative"
+    />
+    <meta
+      property="og:description"
+      content="How TinyPeer compares with PeerJS on size, API, reconnection and compatibility, and when PeerJS is still the better choice."
+    />
+    <meta property="og:image" content="https://tinypeer.netlify.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TinyPeer: tiny WebRTC libraries for peer-to-peer apps"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍐</text></svg>"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "TinyPeer",
+            "item": "https://tinypeer.netlify.app/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "PeerJS alternative",
+            "item": "https://tinypeer.netlify.app/peerjs-alternative/"
+          }
+        ]
+      }
+    </script>
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="https://tinypeer.netlify.app/peerjs-alternative/index.md"
+    />
+    <script type="module" src="/markdown.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Breadcrumb">
+        <a href="/">TinyPeer 🍐</a> / PeerJS alternative
+      </nav>
+      <h1>TinyPeer: a small, modern PeerJS alternative</h1>
+      <nav class="markdown" aria-label="Markdown">
+        <button id="copy-markdown" type="button" hidden>
+          Copy as Markdown
+        </button>
+        <a href="index.md">View as Markdown</a>
+      </nav>
+    </header>
+    <main>
+      <p>
+        TinyPeer is a WebRTC library for peer-to-peer messages, audio and video.
+        Like PeerJS, it connects two browsers using a simple ID. It's about a
+        fifth of the size, uses promises, and reconnects to the server for you.
+      </p>
+      <p>It works with PeerJS servers, but not with PeerJS clients.</p>
+      <h2 id="compare">TinyPeer vs PeerJS</h2>
+      <table>
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col">TinyPeer 1.0.0</th>
+            <th scope="col">PeerJS 1.5.5</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Size, minified + gzipped</th>
+            <td>4.7 KB</td>
+            <td>22.7 KB</td>
+          </tr>
+          <tr>
+            <th scope="row">Dependencies</th>
+            <td>None</td>
+            <td>4</td>
+          </tr>
+          <tr>
+            <th scope="row">API</th>
+            <td>Promises</td>
+            <td>Events</td>
+          </tr>
+          <tr>
+            <th scope="row">Lost server connection</th>
+            <td>Reconnects by itself</td>
+            <td>You call <code>peer.reconnect()</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Incoming connections</th>
+            <td>You accept or reject each one</td>
+            <td>Data connections open by themselves. You answer calls</td>
+          </tr>
+          <tr>
+            <th scope="row">Messages during a call</th>
+            <td>Yes, on the same connection</td>
+            <td>Needs a second connection</td>
+          </tr>
+          <tr>
+            <th scope="row">Cancel an attempt</th>
+            <td><code>AbortSignal</code></td>
+            <td><code>conn.close()</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Data formats</th>
+            <td>JSON, or binary with metadata</td>
+            <td>BinaryPack, JSON, raw, or MessagePack</td>
+          </tr>
+          <tr>
+            <th scope="row">Older browsers</th>
+            <td>No, needs a recent one</td>
+            <td>Yes, smooths over differences</td>
+          </tr>
+          <tr>
+            <th scope="row">License</th>
+            <td>MIT</td>
+            <td>MIT</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Both sizes use gzip level 9: TinyPeer from
+        <a
+          href="https://github.com/jamsinclair/tinypeer/blob/main/scripts/size.ts"
+          >its size script</a
+        >, and PeerJS from its published <code>peerjs.min.js</code>.
+      </p>
+      <h2 id="code">The same app in both</h2>
+      <p>Connect to a friend and say hello. With PeerJS:</p>
+      <pre><code>import {Peer} from 'peerjs'
+
+const peer = new Peer()
+
+peer.on('open', () =&gt; {
+  const conn = peer.connect('friend-id')
+  conn.on('data', data =&gt; console.log(data))
+  conn.on('open', () =&gt; conn.send('Hello!'))
+})</code></pre>
+      <p>With TinyPeer:</p>
+      <pre><code>import {createPeer} from 'tinypeer'
+
+const peer = await createPeer()
+const conn = await peer.connect('friend-id')
+
+conn.onMessage(message =&gt; console.log(message))
+await conn.send('Hello!')</code></pre>
+      <h2 id="choose-tinypeer">When to choose TinyPeer</h2>
+      <ul>
+        <li>You're starting a new app, or can update every client at once.</li>
+        <li>Download size matters to you.</li>
+        <li>
+          You want <code>async</code> and <code>await</code>, with errors where
+          they happen.
+        </li>
+        <li>
+          Your users are on phones or patchy networks, and you don't want to
+          write the code that gets them back to the server.
+        </li>
+      </ul>
+      <h2 id="choose-peerjs">When to choose PeerJS</h2>
+      <ul>
+        <li>
+          You need to talk to existing PeerJS clients that you can't update.
+        </li>
+        <li>You support older browsers.</li>
+        <li>You send objects with binary data nested inside them.</li>
+        <li>
+          You use <code>peer.listAllPeers()</code> to discover who's online.
+        </li>
+        <li>
+          You want the library with the longer track record and larger
+          community. TinyPeer is much newer.
+        </li>
+      </ul>
+      <h2 id="questions">Questions</h2>
+      <h3>Can I keep my PeerJS server?</h3>
+      <p>
+        Yes. TinyPeer works with PeerServer, including the free public one,
+        which it uses by default. You can also host
+        <a href="/#tinyflag">tinyflag</a>, a smaller signalling server made for
+        TinyPeer.
+      </p>
+      <h3>Will it connect where PeerJS couldn't?</h3>
+      <p>
+        Not by itself. Both use WebRTC, and both use PeerJS's public STUN and
+        TURN servers by default. On strict networks, either one needs a reliable
+        TURN server.
+      </p>
+      <h3>Is it hard to switch?</h3>
+      <p>
+        Most of the API has a direct equivalent. The
+        <a href="/migrate-from-peerjs/">guide to migrating from PeerJS</a> goes
+        through it step by step.
+      </p>
+    </main>
+    <footer>
+      <p>
+        MIT licensed. Made by
+        <a href="https://github.com/jamsinclair">Jamie Sinclair</a>. Not
+        affiliated with PeerJS.
+      </p>
+    </footer>
+  </body>
+</html>

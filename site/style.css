@@ -1,0 +1,113 @@
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#333, #ddd);
+  --screen: light-dark(#fff, #222);
+}
+body {
+  max-width: 38rem;
+  margin: auto;
+  padding: 2rem 1rem;
+  font:
+    1rem/1.6 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--ink);
+  background: var(--screen);
+}
+h1,
+h2,
+h3 {
+  font-size: 1rem;
+}
+h2 {
+  margin-top: 3rem;
+  padding: 0 0.5rem;
+}
+h2,
+a:hover,
+button:hover,
+::selection {
+  color: var(--screen);
+  background: var(--ink);
+}
+a {
+  color: inherit;
+}
+pre {
+  padding: 0.75rem;
+  overflow-x: auto;
+  font:
+    0.875rem/1.4 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  border: 2px solid;
+}
+header {
+  container-type: inline-size;
+}
+/* Fits the 50-character diagram to the page width */
+.diagram {
+  display: grid;
+  justify-content: safe center;
+  font-size: calc((100cqi - 1.5rem - 4px) / 50 / 0.61);
+  line-height: 1.2;
+}
+code {
+  font: inherit;
+}
+.markdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.875rem;
+}
+button {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+[hidden] {
+  display: none;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 0.25rem 0.75rem;
+  text-align: left;
+  border: 2px solid;
+}
+@media (max-width: 40rem) {
+  table {
+    display: block;
+    overflow-x: auto;
+    font-size: 0.75rem;
+  }
+  th,
+  td {
+    padding: 0.25rem;
+  }
+}
+td {
+  vertical-align: top;
+}
+li {
+  margin: 0.5rem 0;
+}
+/* Behind the page, so it never gets in the way of text or clicks */
+.coins {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

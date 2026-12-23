@@ -1,0 +1,67 @@
+# TinyPeer website
+
+The static site for <https://tinypeer.netlify.app>. Netlify runs
+`pnpm site:generate` on each deploy, then serves this folder. The settings are
+in `netlify.toml`.
+
+## Preview
+
+From the root of the repository:
+
+```sh
+pnpm site:preview
+```
+
+Then open <http://localhost:8000>. Opening the files directly won't load the
+styles.
+
+## The coin game
+
+Visitors to the homepage chase a coin together. `coins.js` draws it, and a Node
+peer in `scripts/coins/` runs the game and sends everyone its state. It's off
+for touch screens and for people who prefer reduced motion.
+
+Keep the host running somewhere with outgoing UDP, using a process manager. It
+needs Node 22.18 or later:
+
+```sh
+pnpm install
+pnpm site:coins
+```
+
+Both sides use the public PeerJS server. To change it, set `SERVER` for the host
+and `server` in `coins.js` to the same URL. `pnpm site:preview` runs its own
+server and host instead, with a new random host ID each time. While the host is
+down, the homepage simply has no game.
+
+## Edit a page
+
+1. Edit the page's `index.html`. Don't edit `index.md`, as it's generated.
+2. Run `pnpm site:generate` to update the Markdown versions and `sitemap.xml`.
+   It also builds `tinypeer.js`, the library used by the coin game, which Git
+   ignores.
+3. Commit the page and the generated Markdown and sitemap.
+
+The script stops with an error if a page uses an HTML element it doesn't know.
+Add it to `scripts/site.ts`.
+
+## Add a page
+
+1. Copy an existing page, such as `peerjs-alternative/`, to a new folder.
+2. Change the title, description, breadcrumb and every URL in the `<head>`.
+3. Link to it from the homepage.
+4. Add its `index.md` to `_headers` and `llms.txt`.
+5. Run `pnpm site:generate`.
+
+## Keep in step
+
+- **Changes to the library** reach the coin game on the next deploy. Deploy the
+  host at the same time if the protocol changed.
+- **Library sizes and versions** are on the homepage and `peerjs-alternative/`.
+  Run `pnpm size` for TinyPeer's.
+- **API changes** may affect the code on any page, and `migrate-from-peerjs/`
+  repeats much of the main README's migration section.
+- **The site's address** is in every page, `_headers`, `llms.txt`, `robots.txt`,
+  `scripts/site.ts` and the `homepage` in `package.json`.
+- **`og.png`** is the 1200x630 image shown when a page is shared. It was made by
+  hand, so replace it if the tagline changes.

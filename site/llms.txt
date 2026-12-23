@@ -1,0 +1,23 @@
+# TinyPeer
+
+> Tiny, open source WebRTC libraries for peer-to-peer browser apps. tinypeer is a promise-based PeerJS alternative in under 5 KB, tinyroom adds multiplayer rooms, and tinyflag is a self-hosted signalling server.
+
+- TinyPeer works with PeerJS servers, but not with PeerJS clients. Both ends of a connection need TinyPeer.
+- Incoming connections and calls must be accepted, using `peer.onConnect()` and `peer.onCall()`.
+- These docs cover tinypeer 1.0. The API in 0.2.0 and earlier is different.
+
+## Docs
+
+- [Overview](https://tinypeer.netlify.app/index.md): What each library does, how to install it, and which one to use
+- [TinyPeer API reference](https://raw.githubusercontent.com/jamsinclair/tinypeer/main/README.md): Full README, with examples, every option and method, error codes and limits
+- [Migrate from PeerJS](https://tinypeer.netlify.app/migrate-from-peerjs/index.md): Before and after code, with tables of API changes
+- [TinyPeer vs PeerJS](https://tinypeer.netlify.app/peerjs-alternative/index.md): Comparison, and when to choose each one
+
+## Related projects
+
+- [tinyroom](https://raw.githubusercontent.com/jamsinclair/tinyroom/main/README.md): Multiplayer rooms built on TinyPeer, where one player's tab is the host
+- [tinyflag](https://raw.githubusercontent.com/jamsinclair/tinyflag/main/README.md): Signalling server for TinyPeer, with Docker setup, settings and scaling
+
+## Optional
+
+- [Changelog](https://raw.githubusercontent.com/jamsinclair/tinypeer/main/CHANGELOG.md): Changes in each version
