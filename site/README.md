@@ -33,7 +33,8 @@ pnpm install
 pnpm site:coins
 ```
 
-Both sides use the public PeerJS server. To change it, set `SERVER` for the host
+Both sides use our own [tinyflag](https://github.com/jamsinclair/tinyflag)
+server at <https://tinyflag.fly.dev>. To change it, set `SERVER` for the host
 and `server` in `coins.js` to the same URL. `pnpm site:preview` runs its own
 server and host instead, with a new random host ID each time. While the host is
 down, the homepage simply has no game.

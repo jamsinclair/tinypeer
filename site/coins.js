@@ -1,11 +1,10 @@
 // Chase the coin with everyone else on this page, built with TinyPeer. A Node
 // peer runs the game (see scripts/coins/) and sends each of us its state.
 
-// The same as in scripts/coins/host.ts, unless scripts/coins/preview.ts sets
-// another.
+// Both the same as in scripts/coins/host.ts, unless scripts/coins/preview.ts
+// sets others.
 const hostId = globalThis.coinHostId ?? 'tinypeer-site-coins-e6bb342a7985580e'
-// The public PeerJS server, unless scripts/coins/preview.ts sets another.
-const server = globalThis.coinServer
+const server = globalThis.coinServer ?? 'https://tinyflag.fly.dev'
 const connectTimeoutMs = 15_000
 const retryDelayMs = 30_000
 const hiddenKey = 'coins-hidden'

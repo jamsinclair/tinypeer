@@ -8,8 +8,9 @@ import {
 } from '../../src/index.ts'
 import {createCoinGame, type CoinGame} from './game.ts'
 
-// The same as in site/coins.js.
+// Both the same as in site/coins.js.
 const hostId = 'tinypeer-site-coins-e6bb342a7985580e'
+const defaultServer = 'https://tinyflag.fly.dev'
 const updatesPerSecond = 20
 // Keeps the page uncluttered, and each update small enough for one packet.
 const maxPlayersPerGame = 15
@@ -42,6 +43,7 @@ export const startCoinHost = async (
 ): Promise<Peer> => {
   const peer = await createPeer({
     id: hostId,
+    server: defaultServer,
     rtcPolyfill: RTCPeerConnection,
     maxMessageSize: 1024,
     ...options
