@@ -18,8 +18,8 @@ export type Connection = {
   readonly peerId: string
   /** What the caller passed. Yours to change: the other side is not told. */
   metadata?: JsonValue | undefined
-  /** The other side's stream, for calls. */
-  readonly stream?: MediaStream | undefined
+  /** The other side's stream, for calls. Null if they aren't sending one. */
+  readonly stream: MediaStream | null
   /** For getStats() and replaceTrack(). */
   readonly peerConnection: RTCPeerConnection
   send: (message: Message, metadata?: JsonValue) => Promise<void>
@@ -83,7 +83,7 @@ export const getCallTracks = (stream: MediaStream | undefined): CallTracks =>
 
 const getRemoteStream = (
   peerConnection: RTCPeerConnection
-): MediaStream | undefined => {
+): MediaStream | null => {
   const tracks = peerConnection
     .getTransceivers()
     .filter(({currentDirection}) => currentDirection?.includes('recv'))
@@ -92,7 +92,7 @@ const getRemoteStream = (
   // Node has no MediaStream, so calls to it carry only messages.
   return tracks.length && globalThis.MediaStream
     ? new MediaStream(tracks)
-    : undefined
+    : null
 }
 
 export const createLink = ({
@@ -231,6 +231,7 @@ export const createLink = ({
   const connection: {-readonly [Key in keyof Connection]: Connection[Key]} = {
     peerId,
     metadata,
+    stream: null,
     peerConnection,
 
     send: async (message, details) => {
@@ -250,7 +251,7 @@ export const createLink = ({
         if (!reliable && frames.length > 1) {
           throw new PeerError(
             'message-too-big',
-            'Unreliable messages must fit in 64 KiB. Use a reliable connection for larger ones'
+            'Unreliable messages must fit in 64 KiB. Use a reliable connection'
           )
         }
 

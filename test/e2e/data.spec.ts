@@ -68,7 +68,7 @@ for (const [callerName, receiverName] of pairs) {
       expect(reply).toEqual([
         true,
         {name: 'Alice'},
-        undefined,
+        null,
         [1, 2],
         {echo: 'hello'}
       ])

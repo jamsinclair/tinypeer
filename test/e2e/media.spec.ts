@@ -1,4 +1,5 @@
 import {
+  connect,
   expect,
   getCloses,
   getPeerId,
@@ -57,12 +58,14 @@ const call = async (
   await Promise.all([record(caller), record(receiver)])
 }
 
-const getStreamKinds = (client: Client): Promise<string[] | undefined> =>
-  client.run(({connection}) =>
-    connection.stream
-      ?.getTracks()
-      .map(({kind}) => kind)
-      .toSorted()
+const getStreamKinds = (client: Client): Promise<string[] | null> =>
+  client.run(
+    ({connection: {stream}}) =>
+      stream &&
+      stream
+        .getTracks()
+        .map(({kind}) => kind)
+        .toSorted()
   )
 
 /** The kinds of media that this client has received and decoded. */
@@ -79,6 +82,33 @@ const getPlayingKinds = (client: Client): Promise<string[]> =>
       )
       .map(({kind}) => kind as string)
       .toSorted()
+  })
+
+/** Replaces the camera as the README suggests, with a canvas as the screen. */
+const shareScreen = (client: Client): Promise<void> =>
+  client.run(async ({connection}) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 320
+    const drawing = canvas.getContext('2d')!
+    setInterval(() => {
+      drawing.fillStyle = `hsl(${Date.now() % 360} 90% 50%)`
+      drawing.fillRect(0, 0, canvas.width, canvas.height)
+    }, 50)
+    const sender = connection.peerConnection
+      .getSenders()
+      .find(sender => sender.track?.kind === 'video')
+    await sender!.replaceTrack(canvas.captureStream().getVideoTracks()[0]!)
+  })
+
+/** Encoders may shrink the picture, but they keep its shape. */
+const getVideoShape = (client: Client): Promise<number | undefined> =>
+  client.run(async ({connection}) => {
+    const report = await connection.peerConnection.getStats()
+    const video = [...report.values()].find(
+      ({type, kind}) => type === 'inbound-rtp' && kind === 'video'
+    )
+    return video && video.frameWidth / video.frameHeight
   })
 
 for (const [callerName, receiverName] of pairs) {
@@ -138,7 +168,7 @@ for (const [callerName, receiverName] of pairs) {
 
     test('carries media from the caller only', async () => {
       await call(caller, receiver, both, undefined)
-      expect(await getStreamKinds(caller)).toBeUndefined()
+      expect(await getStreamKinds(caller)).toBeNull()
       expect(await getStreamKinds(receiver)).toEqual(['audio', 'video'])
       await expect
         .poll(() => getPlayingKinds(receiver))
@@ -148,7 +178,7 @@ for (const [callerName, receiverName] of pairs) {
     test('carries media from the receiver only', async () => {
       await call(caller, receiver, undefined, both)
       expect(await getStreamKinds(caller)).toEqual(['audio', 'video'])
-      expect(await getStreamKinds(receiver)).toBeUndefined()
+      expect(await getStreamKinds(receiver)).toBeNull()
       await expect
         .poll(() => getPlayingKinds(caller))
         .toEqual(['audio', 'video'])
@@ -162,6 +192,24 @@ for (const [callerName, receiverName] of pairs) {
         .poll(() => getPlayingKinds(caller))
         .toEqual(['audio', 'video'])
       await expect.poll(() => getPlayingKinds(receiver)).toEqual(['audio'])
+    })
+
+    test('adds a call to an open connection, then shares a screen', async () => {
+      await connect(caller, receiver)
+      await call(caller, receiver, both, both)
+      await expect.poll(() => getVideoShape(receiver)).toBeCloseTo(4 / 3, 1)
+
+      await shareScreen(caller)
+      await expect.poll(() => getVideoShape(receiver)).toBeCloseTo(2, 1)
+
+      await caller.run(async ({peer, connection}) => {
+        connection.close()
+        await peer.connections[0]!.send('still chatting')
+      })
+      await expect.poll(() => getCloses(receiver)).toEqual(['no error'])
+      await expect
+        .poll(() => receiver.run(({received}) => received))
+        .toEqual(['still chatting'])
     })
 
     test('reports a declined call', async () => {
@@ -214,8 +262,8 @@ for (const name of ['chromium', 'firefox'] as const) {
     const caller = await createClient(name)
     const receiver = await createClient('node')
     await call(caller, receiver, both, undefined)
-    expect(await getStreamKinds(caller)).toBeUndefined()
-    expect(await getStreamKinds(receiver)).toBeUndefined()
+    expect(await getStreamKinds(caller)).toBeNull()
+    expect(await getStreamKinds(receiver)).toBeNull()
     await caller.run(({connection}) => connection.send('hi'))
     await expect
       .poll(() => receiver.run(({received}) => received))

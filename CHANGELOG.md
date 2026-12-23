@@ -15,7 +15,8 @@ what to change.
   `conn.onMessage()` and `conn.onClose()`. Adding a second handler no longer
   replaces the first.
 - **BREAKING**: `peer.call()` returns a promise for an ordinary connection, so
-  calls can carry messages too.
+  calls can carry messages too. The other side's stream is `conn.stream`, or
+  `null` if they aren't sending one.
 - **BREAKING**: The `host`, `port`, `path` and `secure` options are replaced by
   a single `server` URL.
 - **BREAKING**: `peer.destroy()` is now `peer.close()`, and `conn.peer` is now

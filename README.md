@@ -24,7 +24,7 @@ Also see:
 - **Modern** - TypeScript, ESM-only, Promise-based
 - **Full-featured** - Messages of any size, plus audio and video calls
 - **Resilient** - Reconnects to the server for you
-- **Tiny** - ~4 KB minified + gzipped
+- **Tiny** - Under 5 KB minified + gzipped
 - **Zero dependencies**
 
 Build multiplayer games, collaborative tools, video chat apps, and real-time
@@ -96,7 +96,7 @@ const camera = await navigator.mediaDevices.getUserMedia({
 })
 
 const conn = await alice.call('bob', camera)
-remoteVideoEl.srcObject = conn.stream ?? null
+remoteVideoEl.srcObject = conn.stream
 
 // Turn the camera off when the call ends
 conn.onClose(() => camera.getTracks().forEach(track => track.stop()))
@@ -122,7 +122,7 @@ bob.onCall(async request => {
 
   try {
     const conn = await request.accept(camera)
-    remoteVideoEl.srcObject = conn.stream ?? null
+    remoteVideoEl.srcObject = conn.stream
     conn.onClose(stopCamera)
   } catch (error) {
     // Alice may have given up while we were getting ready
@@ -132,13 +132,70 @@ bob.onCall(async request => {
 })
 ```
 
-Some variations:
-
-- **Audio only:** `getUserMedia({audio: true})`
-- **Screen share:** `navigator.mediaDevices.getDisplayMedia({video: true})`
-- **Receive only:** `request.accept()` or `peer.call('bob')` without a stream
-
 A call is an ordinary connection, so you can send messages during it too.
+
+#### Calling without a camera
+
+You don't need a camera or microphone to receive a call, or to make one. Leave
+the stream out to only watch and listen:
+
+```js
+const conn = await peer.call('bob')
+remoteVideoEl.srcObject = conn.stream
+```
+
+`request.accept()` works the same way. The two sides don't have to match either:
+call with only a microphone, and you still get Bob's video if he sends it.
+
+```js
+const microphone = await navigator.mediaDevices.getUserMedia({audio: true})
+const conn = await peer.call('bob', microphone)
+```
+
+#### Sharing your screen or switching camera
+
+Swap the video track during the call. Nothing reconnects, your microphone stays
+on, and the new picture appears in the same video element on the other side.
+
+```js
+const screen = await navigator.mediaDevices.getDisplayMedia()
+const [screenTrack] = screen.getVideoTracks()
+const [cameraTrack] = camera.getVideoTracks()
+
+const sender = conn.peerConnection
+  .getSenders()
+  .find(sender => sender.track?.kind === 'video')
+await sender.replaceTrack(screenTrack)
+
+// Go back to the camera when you press the browser's "Stop sharing" button
+screenTrack.addEventListener('ended', () => sender.replaceTrack(cameraTrack))
+```
+
+This only works if you were already sending video. If not, make a second call.
+
+#### Adding video later, or a second stream
+
+Make another call to the same peer. Use this to add video to a chat or an audio
+call, or to show your screen alongside your camera.
+
+```js
+const screenCall = await peer.call(conn.peerId, screen, {
+  metadata: {type: 'screen'}
+})
+```
+
+They answer it in `onCall()` like any other call, and can tell what it is from
+`request.metadata`. Each call is a separate entry in `peer.connections`, so
+broadcast messages to only one of them.
+
+#### Muting
+
+```js
+camera.getAudioTracks().forEach(track => (track.enabled = false))
+```
+
+The same works for video, which turns black. The other side isn't told, so send
+a message if you want to show a muted icon.
 
 ### Broadcasting to multiple peers
 
@@ -252,7 +309,7 @@ const camera = await navigator.mediaDevices.getUserMedia({video: true})
 const conn = await peer.call('other-peer', camera, {
   metadata: {username: 'Alice'}
 })
-videoEl.srcObject = conn.stream ?? null
+videoEl.srcObject = conn.stream
 ```
 
 #### `peer.onConnect(handler)` and `peer.onCall(handler)`
@@ -331,8 +388,8 @@ peer.onCall(request => {
 - `peerId` - Who's on the other side
 - `metadata` - The metadata passed to `connect()` or `call()`, if any. You can
   [store your own](#connmetadata) here too
-- `stream` - The other side's `MediaStream`, or `undefined` if they aren't
-  sending one
+- `stream` - The other side's `MediaStream`, or `null` if they aren't sending
+  one
 - `peerConnection` - The underlying `RTCPeerConnection`
 
 **Methods:**
@@ -484,17 +541,9 @@ try {
 - TinyPeer never stops your tracks. Turn the camera off yourself when you're
   done.
 - Each side can send up to one audio and one video track.
-- You can't add a stream to an open connection. To share your screen alongside
-  your camera, make a second call. To swap one for the other, use
-  `replaceTrack()`:
-
-```js
-const screen = await navigator.mediaDevices.getDisplayMedia()
-const sender = conn.peerConnection
-  .getSenders()
-  .find(sender => sender.track?.kind === 'video')
-await sender?.replaceTrack(screen.getVideoTracks()[0] ?? null)
-```
+- You can't add a stream to an open connection. You can
+  [swap a track](#sharing-your-screen-or-switching-camera) or
+  [make another call](#adding-video-later-or-a-second-stream) instead.
 
 ### Connections
 

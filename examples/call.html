@@ -106,7 +106,7 @@
         }
 
         request = attempt = undefined
-        $('remote-video').srcObject = connection.stream ?? null
+        $('remote-video').srcObject = connection.stream
         connection.onClose(error =>
           endCall(error ? describe(error) : 'Call ended')
         )
