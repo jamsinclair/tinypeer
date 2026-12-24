@@ -312,3 +312,58 @@ test('an answer sent into a dead socket is sent again', async t => {
   await caller.connect(receiver.id, {signal: AbortSignal.timeout(15_000)})
   await accepting
 })
+
+/** Leaves the ID registered to a socket that the server still thinks is open. */
+const leaveIdHeldByOldSocket = async (
+  t: TestContext,
+  options: {id: string; token?: string}
+) => {
+  const signaling = await startServer(t)
+  const proxy = await startProxy(t, signaling.port)
+  const first = await startPeer(t, {server: proxy.url, ...options})
+  const offline = waitForStatus(first, 'offline')
+  proxy.cutClients()
+  await offline
+  first.close()
+  return signaling
+}
+
+test(
+  'takes back its ID with the same token while the server holds the old socket',
+  {timeout: 10_000},
+  async t => {
+    const signaling = await leaveIdHeldByOldSocket(t, {
+      id: 'taken-back',
+      token: 'secret-token'
+    })
+    const second = await startPeer(t, {
+      server: signaling.url,
+      id: 'taken-back',
+      token: 'secret-token'
+    })
+    answerRequests(second)
+    const other = await startPeer(t, {server: signaling.url})
+    await other.connect(second.id)
+  }
+)
+
+test('another token is refused while the server holds the old socket', async t => {
+  const signaling = await leaveIdHeldByOldSocket(t, {
+    id: 'still-held',
+    token: 'secret-token'
+  })
+  await assert.rejects(
+    startPeer(t, {server: signaling.url, id: 'still-held', token: 'other'}),
+    {code: 'unavailable-id'}
+  )
+})
+
+test('peer.token is the token passed, or a random one', async t => {
+  const {url: server} = await startServer(t)
+  const given = await startPeer(t, {server, token: 'chosen-token'})
+  assert.equal(given.token, 'chosen-token')
+  const first = await startPeer(t, {server})
+  const second = await startPeer(t, {server})
+  assert.ok(first.token.length > 0)
+  assert.notEqual(first.token, second.token)
+})

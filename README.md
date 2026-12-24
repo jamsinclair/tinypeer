@@ -249,6 +249,7 @@ Creates a new peer. Resolves when it's connected to the signaling server.
 ```js
 const peer = await createPeer({
   id: 'my-peer', // Random if not provided
+  token: savedToken, // Keeps the ID after a refresh. See below
   server: 'https://0.peerjs.com', // PeerJS server, including any path
   key: 'peerjs', // The server's API key
   rtcConfig: {iceServers: [{urls: 'stun:stun.example.com'}]}, // Custom RTCConfiguration
@@ -261,6 +262,23 @@ const peer = await createPeer({
 All of these are optional. By default you get the public PeerJS cloud server and
 its STUN and TURN servers. There's also `rtcPolyfill`, for [Node](#node).
 
+To take your ID back after a refresh, save `peer.token` and pass it back in as
+`token`. Without it, the server may refuse your ID for up to 90 seconds after
+your network drops. The token is a secret: anyone who has it can take over your
+ID. Only one live peer should use a token at a time, or they will compete for
+the ID.
+
+```js
+const peer = await createPeer({id: 'lobby'})
+localStorage.setItem('lobby-token', peer.token)
+
+// After a refresh
+const again = await createPeer({
+  id: 'lobby',
+  token: localStorage.getItem('lobby-token') ?? undefined
+})
+```
+
 Anyone who knows your ID can send you a request, so use hard-to-guess IDs and
 check who's asking before you accept. At most 20 requests can wait for an answer
 at once. Any more are declined straight away.
@@ -270,6 +288,8 @@ at once. Any more are declined straight away.
 **Properties:**
 
 - `id` - Your peer ID
+- `token` - The secret that proves you own `id`.
+  [Save it](#createpeeroptions-promisepeer) to keep the ID after a refresh
 - `status` - `'online'`, `'offline'`, [`'idle'`](#going-idle) or `'closed'`
 - `connections` - A read-only array of your open connections, including calls
 
@@ -633,7 +653,8 @@ The rest should feel familiar:
 | 0.2.0                                            | 1.0.0                                                                       |
 | ------------------------------------------------ | --------------------------------------------------------------------------- |
 | `host`, `port`, `path`, `secure`                 | One [`server`](#running-your-own-server) URL. Leave off the final `/peerjs` |
-| `token`, `pingInterval`                          | Gone. TinyPeer handles these itself                                         |
+| `token`                                          | [`token`](#createpeeroptions-promisepeer), to keep your ID after a refresh  |
+| `pingInterval`                                   | Gone. TinyPeer handles this itself                                          |
 | `codec`                                          | Gone. Encode to a `Uint8Array` yourself and send that                       |
 | `createDataPeer()`                               | `createPeer()`                                                              |
 | `connectionTimeout`                              | `signal: AbortSignal.timeout(ms)`                                           |
@@ -786,8 +807,8 @@ where one TinyPeer code covers several.
   serialization yourself.
 - `peer.disconnect()`, which leaves the server but keeps connections open.
 - `peer.listAllPeers()`.
-- The `label`, `token`, `pingInterval`, `referrerPolicy`, `sdpTransform`,
-  `debug` and `logFunction` options.
+- The `label`, `pingInterval`, `referrerPolicy`, `sdpTransform`, `debug` and
+  `logFunction` options.
 - The `iceStateChanged` event. Listen on `conn.peerConnection`.
 
 ## Browser Support

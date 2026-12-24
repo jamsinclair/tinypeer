@@ -40,6 +40,12 @@ const defaultRtcConfig: RTCConfiguration = {
 export type PeerOptions = {
   /** Default: a random ID. */
   id?: string
+  /**
+   * Proves that you own the ID, so you can take it back after a refresh or a
+   * dropped network. Keep it secret, as anyone with it can take over the ID.
+   * Default: a random token, which is lost on refresh.
+   */
+  token?: string | undefined
   /** Default: https://0.peerjs.com */
   server?: string | URL
   /** Default: peerjs */
@@ -81,6 +87,8 @@ export type ConnectionRequest = {
 
 export type Peer = {
   readonly id: string
+  /** The token for `id`. Save it to take the ID back after a refresh. */
+  readonly token: string
   readonly status: PeerStatus
   /** The connections open right now, as a new array each time. */
   readonly connections: readonly Connection[]
@@ -100,6 +108,7 @@ export type Peer = {
 
 export const createPeer = async ({
   id: requestedId,
+  token = createRandomId(),
   server: url = 'https://0.peerjs.com',
   key = 'peerjs',
   rtcConfig,
@@ -356,6 +365,7 @@ export const createPeer = async ({
     url,
     key,
     id,
+    token,
     maxRetryDelayMs,
     onMessage: receiveMessage,
     onStatusChange: setStatus
@@ -368,6 +378,7 @@ export const createPeer = async ({
 
   return {
     id,
+    token,
 
     get status() {
       return status

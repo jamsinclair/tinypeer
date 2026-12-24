@@ -16,8 +16,8 @@ Check that your app doesn't rely on any of these, which TinyPeer doesn't have:
 - Types that JSON can't hold. A `Date` arrives as a string and a `Map` as `{}`.
 - `peer.listAllPeers()`.
 - `peer.disconnect()`, which leaves the server but keeps connections open.
-- The `label`, `token`, `pingInterval`, `referrerPolicy`, `sdpTransform`,
-  `debug` and `logFunction` options.
+- The `label`, `pingInterval`, `referrerPolicy`, `sdpTransform`, `debug` and
+  `logFunction` options.
 
 ## 1. Swap the package
 

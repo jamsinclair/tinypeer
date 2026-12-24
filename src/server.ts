@@ -36,6 +36,7 @@ type ServerOptions = {
   url: string | URL
   key: string
   id: string
+  token: string
   maxRetryDelayMs: number
   onMessage: (message: ServerMessage) => void
   onStatusChange: (status: 'online' | 'offline', error?: PeerError) => void
@@ -94,6 +95,7 @@ export const connectToServer = async ({
   url,
   key,
   id,
+  token,
   maxRetryDelayMs,
   onMessage,
   onStatusChange
@@ -102,7 +104,7 @@ export const connectToServer = async ({
   base.pathname = base.pathname.replace(/\/*$/, '/')
 
   // The token proves that a reconnecting client owns its ID.
-  const query = new URLSearchParams({key, id, token: createRandomId()})
+  const query = new URLSearchParams({key, id, token})
   const socketUrl = new URL(`peerjs?${query}`, base)
   socketUrl.protocol = base.protocol.replace('http', 'ws')
 
@@ -140,10 +142,11 @@ export const connectToServer = async ({
     const write = (message: object): void =>
       socket.send(JSON.stringify(message))
 
-    // PeerServer never answers heartbeats, and sends no OPEN when a client
-    // returns before its old socket has gone. It does relay messages to
-    // ourselves, in order, so the reply shows that we are connected and that
-    // everything sent before it arrived.
+    // PeerServer never answers heartbeats. It sends no OPEN when our ID is
+    // still registered to the same token, as after a dropped network, so we
+    // probe on every open. It relays messages to ourselves, in order, so the
+    // reply shows that we are connected and that everything sent before it
+    // arrived. Whichever of OPEN or the reply comes first brings us online.
     const probe = (): void => {
       probeId = createRandomId()
       probedCount = unconfirmed.length
@@ -218,11 +221,7 @@ export const connectToServer = async ({
     const stopListening = onWake(check)
     stop = detach
 
-    socket.onopen = () => {
-      if (hasBeenOnline) {
-        probe()
-      }
-    }
+    socket.onopen = probe
 
     socket.onmessage = ({data}) => {
       let message: ServerMessage
