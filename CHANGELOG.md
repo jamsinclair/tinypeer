@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0
+
+### Added
+
+- The `token` option, and `peer.token`. Save the token and pass it back in to
+  take your ID back after a refresh, instead of waiting for the server to
+  release it. Keep it secret, as anyone who has it can take over the ID.
+
+### Fixed
+
+- After a dropped network, a peer can take its ID back straight away, instead of
+  waiting up to 90 seconds or timing out, when the server still holds the old
+  connection.
+
 ## 1.0.0
 
 A full rewrite. See [Upgrading from 0.2.0](README.md#upgrading-from-020) for
