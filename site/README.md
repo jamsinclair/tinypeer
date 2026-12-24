@@ -70,3 +70,5 @@ Add it to `scripts/site.ts`.
   `scripts/site.ts` and the `homepage` in `package.json`.
 - **`og.png`** is the 1200x630 image shown when a page is shared. It was made by
   hand, so replace it if the tagline changes.
+- **`favicon.ico`**, **`favicon-96.png`** and **`apple-touch-icon.png`** are
+  Apple's pear emoji. They were made by hand, and every page links to them.
