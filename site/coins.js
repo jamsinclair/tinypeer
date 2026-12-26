@@ -7,6 +7,8 @@ const hostId = globalThis.coinHostId ?? 'tinypeer-site-coins-e6bb342a7985580e'
 const server = globalThis.coinServer ?? 'https://tinyflag.fly.dev'
 const connectTimeoutMs = 15_000
 const retryDelayMs = 30_000
+// WebRTC can take much longer to notice that the host is gone.
+const maxSilenceMs = 5_000
 const hiddenKey = 'coins-hidden'
 
 const fontFamily = 'ui-monospace, Menlo, Consolas, monospace'
@@ -67,6 +69,32 @@ const canPlay =
 const roundFraction = value => Math.round(value * 10_000) / 10_000
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+// Browsers can block storage, in which case the choice lasts until a refresh.
+const loadIsHidden = () => {
+  try {
+    return localStorage.getItem(hiddenKey) !== null
+  } catch {
+    return false
+  }
+}
+
+const saveIsHidden = isHidden => {
+  try {
+    if (isHidden) {
+      localStorage.setItem(hiddenKey, '')
+    } else {
+      localStorage.removeItem(hiddenKey)
+    }
+  } catch {}
+}
+
+/** The host may run another version of the game than this page expects. */
+const isGameState = state =>
+  Array.isArray(state?.coin) &&
+  Array.isArray(state.players) &&
+  state.players.every(player => Array.isArray(player)) &&
+  state.players.some(([id]) => id === state.you)
 
 const createScreen = () => {
   const canvas = document.createElement('canvas')
@@ -160,10 +188,15 @@ const pageLoaded = async () => {
   }
 }
 
-/** Resolves once we leave, the host closes the connection, or it's lost. */
+/**
+ * Resolves once we leave or the host closes the connection. Rejects if we can't
+ * join, or the host stops sending states that we understand.
+ */
 const play = async (mouse, leaveSignal, onJoin) => {
   const {createPeer} = await import('./tinypeer.js')
   const peer = await createPeer({server})
+  let screen
+  let silenceTimer
 
   try {
     const host = await peer.connect(hostId, {
@@ -174,25 +207,44 @@ const play = async (mouse, leaveSignal, onJoin) => {
         AbortSignal.timeout(connectTimeoutMs)
       ])
     })
-    const screen = createScreen()
-    onJoin()
 
-    host.onMessage(state => {
-      screen.show(state)
-      const [, x, y] = state.players.find(([id]) => id === state.you)
-
-      // Repeats until we get there, as any of these may be lost.
-      if (x !== mouse.x || y !== mouse.y) {
-        host.send([mouse.x, mouse.y]).catch(() => {})
+    await new Promise((resolve, reject) => {
+      const expectState = () => {
+        clearTimeout(silenceTimer)
+        silenceTimer = setTimeout(
+          () => reject(new Error('The host went silent')),
+          maxSilenceMs
+        )
       }
-    })
 
-    await new Promise(resolve => {
-      host.onClose(resolve)
+      expectState()
+      host.onClose(error => (error ? reject(error) : resolve()))
       leaveSignal.addEventListener('abort', resolve)
+
+      host.onMessage(state => {
+        if (!isGameState(state)) {
+          return
+        }
+
+        expectState()
+
+        if (!screen) {
+          screen = createScreen()
+          onJoin()
+        }
+
+        screen.show(state)
+        const [, x, y] = state.players.find(([id]) => id === state.you)
+
+        // Repeats until we get there, as any of these may be lost.
+        if (x !== mouse.x || y !== mouse.y) {
+          host.send([mouse.x, mouse.y]).catch(() => {})
+        }
+      })
     })
-    screen.remove()
   } finally {
+    clearTimeout(silenceTimer)
+    screen?.remove()
     peer.close()
   }
 }
@@ -204,7 +256,9 @@ const start = async () => {
   const mouse = {x: 0, y: 0}
   let onMove
   let isPlaying = false
-  let isHidden = localStorage.getItem(hiddenKey) !== null
+  let isHidden = loadIsHidden()
+  // Only for those who asked for the game, as others needn't know it's missing.
+  let notice
   let leaving = new AbortController()
 
   const toggle = document.createElement('button')
@@ -212,20 +266,23 @@ const start = async () => {
   toggle.className = 'coins-toggle'
 
   const updateToggle = () => {
-    toggle.textContent = isHidden ? 'Show coin game' : 'Hide coin game'
+    toggle.textContent =
+      notice ?? (isHidden ? 'Show coin game' : 'Hide coin game')
+    toggle.disabled = Boolean(notice)
     // Without a game, there is nothing to hide.
-    toggle.hidden = !isPlaying && !isHidden
+    toggle.hidden = !isPlaying && !isHidden && !notice
   }
 
   toggle.addEventListener('click', () => {
     isHidden = !isHidden
+    saveIsHidden(isHidden)
 
     if (isHidden) {
-      localStorage.setItem(hiddenKey, '')
       leaving.abort()
     } else {
-      localStorage.removeItem(hiddenKey)
       leaving = new AbortController()
+      notice = 'Joining coin game…'
+      onMove?.()
     }
 
     updateToggle()
@@ -252,13 +309,15 @@ const start = async () => {
     try {
       await play(mouse, signal, () => {
         isPlaying = true
+        notice = undefined
         updateToggle()
       })
     } catch (error) {
-      console.debug('Could not join the coin game', error)
+      console.debug('The coin game is unavailable', error)
     }
 
     isPlaying = false
+    notice &&= 'Coin game unavailable'
     updateToggle()
 
     if (!signal.aborted) {

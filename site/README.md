@@ -36,8 +36,12 @@ pnpm site:coins
 Both sides use our own [tinyflag](https://github.com/jamsinclair/tinyflag)
 server at <https://tinyflag.fly.dev>. To change it, set `SERVER` for the host
 and `server` in `coins.js` to the same URL. `pnpm site:preview` runs its own
-server and host instead, with a new random host ID each time. While the host is
-down, the homepage simply has no game.
+server and host instead, with a new random host ID each time.
+
+While the host is down, the homepage simply has no game, and tries again when
+the mouse moves, at most every 30 seconds. Only visitors who press "Show coin
+game" are told that it's unavailable. The page also leaves a game if the host
+sends nothing it understands for 5 seconds.
 
 ## Edit a page
 

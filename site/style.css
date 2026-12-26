@@ -26,7 +26,7 @@ h2 {
 }
 h2,
 a:hover,
-button:hover,
+button:enabled:hover,
 ::selection {
   color: var(--screen);
   background: var(--ink);
@@ -118,4 +118,8 @@ li {
   padding: 0.25rem 0.5rem;
   font-size: 0.75rem;
   background: var(--screen);
+}
+.coins-toggle:disabled {
+  cursor: default;
+  text-decoration: none;
 }
