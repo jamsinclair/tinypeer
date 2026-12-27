@@ -1,4 +1,4 @@
-// Serves site/ with the coin game, and a PeerServer on the same port.
+// Serves site/ with the coin game, and a PeerServer for it on the same port.
 import {randomUUID} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import type {IncomingMessage, ServerResponse} from 'node:http'
@@ -11,7 +11,8 @@ const url = `http://localhost:${port}`
 const signalingUrl = `${url}/peerjs`
 // Never the real host's ID, so that a preview can't be mistaken for it.
 const hostId = `tinypeer-site-coins-local-${randomUUID()}`
-const root = new URL('../../site/', import.meta.url)
+const siteRoot = new URL('../../site/', import.meta.url)
+const repositoryRoot = new URL('../../', import.meta.url)
 
 const contentTypes: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
@@ -23,6 +24,8 @@ const contentTypes: Record<string, string> = {
 }
 
 const readSiteFile = async (file: string): Promise<Buffer | string> => {
+  // The originals rather than their copies in site/, so edits show on refresh.
+  const root = file.startsWith('/examples/') ? repositoryRoot : siteRoot
   const body = await readFile(new URL(`.${file}`, root))
   return file.endsWith('.html')
     ? body.toString().replace(
@@ -39,7 +42,7 @@ const readSiteFile = async (file: string): Promise<Buffer | string> => {
 // middleware below.
 const app = PeerServer({port, host: 'localhost', path: '/peerjs'}, () => {
   startCoinHost({id: hostId, server: signalingUrl}).then(
-    () => console.log(`Site: ${url}/`),
+    () => console.log(`Site: ${url}/\nExamples: ${url}/examples/`),
     console.error
   )
 })

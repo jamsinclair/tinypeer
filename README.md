@@ -227,14 +227,18 @@ for (const conn of peer.connections) {
 }
 ```
 
-### Run them locally
+### Live examples
 
-The [`examples/`](examples/) directory has a chat and a video call:
+Try the [video call](https://tinypeer.netlify.app/examples/video-call/) and
+[chat](https://tinypeer.netlify.app/examples/chat/) online, or run them from the
+[`examples/`](examples/) directory:
 
 ```sh
 pnpm install
 pnpm examples
 ```
+
+Then open <http://localhost:8000/examples/>.
 
 ## API
 

@@ -12,6 +12,8 @@
 - [TinyPeer API reference](https://raw.githubusercontent.com/jamsinclair/tinypeer/main/README.md): Full README, with examples, every option and method, error codes and limits
 - [Migrate from PeerJS](https://tinypeer.netlify.app/migrate-from-peerjs/index.md): Before and after code, with tables of API changes
 - [TinyPeer vs PeerJS](https://tinypeer.netlify.app/peerjs-alternative/index.md): Comparison, and when to choose each one
+- [Video call example](https://raw.githubusercontent.com/jamsinclair/tinypeer/main/examples/video-call/index.html): A complete video call app in one HTML file
+- [Chat example](https://raw.githubusercontent.com/jamsinclair/tinypeer/main/examples/chat/index.html): A complete text chat app in one HTML file
 
 ## Related projects
 

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebRTC video call example | TinyPeer</title>
+    <meta
+      name="description"
+      content="A live peer-to-peer video call, built with TinyPeer and WebRTC. Try it, then read the code."
+    />
+    <link
+      rel="canonical"
+      href="https://tinypeer.netlify.app/examples/video-call/"
+    />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/examples/style.css" />
+    <script type="importmap">
+      {"imports": {"tinypeer": "/tinypeer.js"}}
+    </script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Breadcrumb">
+        <a href="/">TinyPeer 🍐</a> / <a href="/examples/">Examples</a> / Video
+        call
+      </nav>
+      <h1>Video call</h1>
+    </header>
+
+    <!-- data-state is starting, ready, ringing, calling or talking. Anything
+         with data-show is only visible in the states it lists. -->
+    <main id="app" class="window" data-state="starting">
+      <h2 class="title-bar"><span>PearTime</span></h2>
+      <div class="screen">
+        <video id="them" autoplay playsinline></video>
+        <video id="me" autoplay playsinline muted></video>
+
+        <pre class="logo" aria-hidden="true" data-show="starting ready ringing">
+.------------.  .|
+|  .--.      |.' |
+| ( () )     |   |
+|  '--'      |'. |
+'------------'  '|</pre>
+        <p id="status" role="status">Getting your ID...</p>
+
+        <div data-show="ready" hidden>
+          <p>
+            Your ID: <a id="link" target="_blank"></a>
+            <button id="copy">Copy link</button>
+          </p>
+          <form id="dialer">
+            <input
+              id="peer-id"
+              placeholder="Their ID"
+              aria-label="Their ID"
+              autocomplete="off"
+              required
+            />
+            <button class="primary">Call</button>
+          </form>
+        </div>
+
+        <div class="controls">
+          <button id="accept" class="primary" data-show="ringing" hidden>
+            Accept
+          </button>
+          <button id="mute" data-show="talking" hidden>Mute</button>
+          <button id="hang-up" data-show="ringing calling talking" hidden>
+            Hang up
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <p>
+        Send your link to a friend, or open it on your phone to call yourself.
+        The video goes straight between the two browsers. A server only helps
+        them find each other, or relays the call on strict networks.
+      </p>
+      <p>
+        <a
+          href="https://github.com/jamsinclair/tinypeer/blob/main/examples/video-call/index.html"
+          >Read the code</a
+        >
+      </p>
+    </footer>
+
+    <script type="module">
+      import {createPeer} from 'tinypeer'
+
+      const $ = id => document.getElementById(id)
+
+      const errorTexts = {
+        'server-unavailable': "Can't reach the server",
+        'peer-unavailable': 'Nobody with that ID is online',
+        rejected: 'They declined or are busy',
+        timeout: 'No answer',
+        'connection-failed': 'The connection failed or was lost',
+        closed: 'Call ended',
+        AbortError: 'Call cancelled',
+        NotAllowedError: 'Allow your camera and microphone to make calls'
+      }
+
+      // TinyPeer's errors have a code. The browser's own have a name.
+      const describe = error =>
+        errorTexts[error.code] ?? errorTexts[error.name] ?? error.message
+
+      const show = (state, status) => {
+        $('app').dataset.state = state
+        $('status').textContent = status
+        document.querySelectorAll('[data-show]').forEach(element => {
+          element.hidden = !element.dataset.show.split(' ').includes(state)
+        })
+      }
+
+      let camera
+      let hangUp // Declines, cancels or ends the call, depending on its state.
+
+      const endCall = status => {
+        // TinyPeer never stops your tracks, so the camera stays on until you do.
+        camera?.getTracks().forEach(track => track.stop())
+        camera = $('me').srcObject = $('them').srcObject = null
+        $('mute').textContent = 'Mute'
+        show('ready', status)
+      }
+
+      // Making and accepting a call only differ in how they connect and cancel.
+      const startCall = async (connect, cancel) => {
+        hangUp = cancel
+        show('calling', 'Connecting...')
+
+        try {
+          camera = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: true
+          })
+          $('me').srcObject = camera
+
+          const connection = await connect(camera)
+          hangUp = connection.close
+          $('them').srcObject = connection.stream
+          connection.onClose(error =>
+            endCall(error ? describe(error) : 'Call ended')
+          )
+          show('talking', connection.peerId)
+        } catch (error) {
+          cancel() // Without a camera, the other side would still be waiting.
+          endCall(describe(error))
+        }
+      }
+
+      $('hang-up').onclick = () => hangUp()
+
+      $('mute').onclick = () => {
+        const [microphone] = camera.getAudioTracks()
+        microphone.enabled = !microphone.enabled
+        $('mute').textContent = microphone.enabled ? 'Mute' : 'Unmute'
+      }
+
+      try {
+        // Our own server. Leave this out to use PeerJS's free public one.
+        const peer = await createPeer({server: 'https://tinyflag.fly.dev'})
+
+        peer.onCall(request => {
+          if ($('app').dataset.state !== 'ready') {
+            request.reject()
+            return
+          }
+
+          hangUp = request.reject
+          $('accept').onclick = () => startCall(request.accept, request.reject)
+          show('ringing', `${request.peerId} is calling`)
+
+          // They gave up, or we declined.
+          request.signal.onabort = () => {
+            if ($('app').dataset.state === 'ringing') {
+              endCall('Call ended')
+            }
+          }
+        })
+
+        $('dialer').onsubmit = event => {
+          event.preventDefault()
+          const peerId = $('peer-id').value.trim()
+          const attempt = new AbortController()
+          startCall(
+            stream => peer.call(peerId, stream, {signal: attempt.signal}),
+            () => attempt.abort()
+          )
+        }
+
+        // TinyPeer reconnects to the server by itself. Calls carry on without it.
+        peer.onStatusChange((status, error) => {
+          if ($('app').dataset.state === 'ready') {
+            $('status').textContent = error ? describe(error) : 'Ready to call'
+          }
+        })
+
+        $('link').textContent = peer.id
+        $('link').href = `?peer=${peer.id}`
+        $('copy').onclick = async () => {
+          await navigator.clipboard.writeText($('link').href)
+          $('copy').textContent = 'Copied!'
+        }
+        $('peer-id').value = new URLSearchParams(location.search).get('peer')
+        show('ready', 'Ready to call')
+      } catch (error) {
+        show('starting', describe(error))
+      }
+    </script>
+  </body>
+</html>

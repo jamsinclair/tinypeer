@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebRTC chat example | TinyPeer</title>
+    <meta
+      name="description"
+      content="A live peer-to-peer text chat, built with TinyPeer and WebRTC data channels. Try it, then read the code."
+    />
+    <link rel="canonical" href="https://tinypeer.netlify.app/examples/chat/" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/examples/style.css" />
+    <script type="importmap">
+      {"imports": {"tinypeer": "/tinypeer.js"}}
+    </script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Breadcrumb">
+        <a href="/">TinyPeer 🍐</a> / <a href="/examples/">Examples</a> / Text
+        chat
+      </nav>
+      <h1>Text chat</h1>
+    </header>
+
+    <!-- data-state is starting, ready, connecting or chatting. Anything with
+         data-show is only visible in the states it lists. -->
+    <main id="app" class="window" data-state="starting">
+      <h2 class="title-bar"><span>PearChat</span></h2>
+      <div class="chat">
+        <p id="status" role="status">Getting your ID...</p>
+
+        <div data-show="ready" hidden>
+          <p>
+            Your ID: <a id="link" target="_blank"></a>
+            <button id="copy">Copy link</button>
+          </p>
+          <form id="connect-form">
+            <input
+              id="peer-id"
+              placeholder="Their ID"
+              aria-label="Their ID"
+              autocomplete="off"
+              required
+            />
+            <button class="primary">Connect</button>
+          </form>
+        </div>
+
+        <ul id="log" aria-live="polite"></ul>
+
+        <div data-show="chatting" hidden>
+          <form id="message-form">
+            <input
+              id="text"
+              placeholder="Message"
+              aria-label="Message"
+              autocomplete="off"
+              required
+            />
+            <button class="primary">Send</button>
+            <button id="disconnect" type="button">Leave</button>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <p>
+        Send your link to a friend, or open it in another tab to chat with
+        yourself. Messages go straight between the two browsers. A server only
+        helps them find each other, or relays messages on strict networks.
+      </p>
+      <p>
+        <a
+          href="https://github.com/jamsinclair/tinypeer/blob/main/examples/chat/index.html"
+          >Read the code</a
+        >
+      </p>
+    </footer>
+
+    <script type="module">
+      import {createPeer} from 'tinypeer'
+
+      const $ = id => document.getElementById(id)
+
+      const errorTexts = {
+        'server-unavailable': "Can't reach the server",
+        'peer-unavailable': 'Nobody with that ID is online',
+        rejected: 'They are busy',
+        timeout: 'No answer',
+        'connection-failed': 'The connection failed or was lost'
+      }
+
+      const describe = error => errorTexts[error.code] ?? error.message
+
+      const show = (state, status) => {
+        $('app').dataset.state = state
+        $('status').textContent = status
+        document.querySelectorAll('[data-show]').forEach(element => {
+          element.hidden = !element.dataset.show.split(' ').includes(state)
+        })
+      }
+
+      const addLine = text => {
+        const line = document.createElement('li')
+        line.textContent = text
+        $('log').append(line)
+        line.scrollIntoView({block: 'nearest'})
+      }
+
+      // Both sides chat the same way, whoever connected first.
+      const startChat = async connect => {
+        show('connecting', 'Connecting...')
+
+        try {
+          const connection = await connect()
+
+          connection.onMessage(message => {
+            // A peer can send JSON or bytes too. This chat only shows text.
+            if (typeof message === 'string') {
+              addLine(`Them: ${message}`)
+            }
+          })
+          connection.onClose(error =>
+            show('ready', error ? describe(error) : 'Chat ended')
+          )
+
+          $('disconnect').onclick = connection.close
+          $('message-form').onsubmit = async event => {
+            event.preventDefault()
+            const text = $('text').value
+            $('text').value = ''
+
+            try {
+              await connection.send(text)
+              addLine(`You: ${text}`)
+            } catch (error) {
+              addLine(`Not sent: ${text} (${describe(error)})`)
+            }
+          }
+
+          $('log').replaceChildren()
+          show('chatting', `Chatting with ${connection.peerId}`)
+          $('text').focus()
+        } catch (error) {
+          show('ready', describe(error))
+        }
+      }
+
+      try {
+        // Our own server. Leave this out to use PeerJS's free public one.
+        const peer = await createPeer({server: 'https://tinyflag.fly.dev'})
+
+        peer.onConnect(request => {
+          if ($('app').dataset.state === 'ready') {
+            startChat(request.accept)
+          } else {
+            request.reject()
+          }
+        })
+
+        $('connect-form').onsubmit = event => {
+          event.preventDefault()
+          startChat(() => peer.connect($('peer-id').value.trim()))
+        }
+
+        // TinyPeer reconnects to the server by itself. Chats carry on without it.
+        peer.onStatusChange((status, error) => {
+          if ($('app').dataset.state === 'ready') {
+            $('status').textContent = error ? describe(error) : 'Ready to chat'
+          }
+        })
+
+        $('link').textContent = peer.id
+        $('link').href = `?peer=${peer.id}`
+        $('copy').onclick = async () => {
+          await navigator.clipboard.writeText($('link').href)
+          $('copy').textContent = 'Copied!'
+        }
+        show('ready', 'Ready to chat')
+
+        const peerId = new URLSearchParams(location.search).get('peer')
+
+        if (peerId) {
+          $('peer-id').value = peerId
+          $('connect-form').requestSubmit()
+        }
+      } catch (error) {
+        show('starting', describe(error))
+      }
+    </script>
+  </body>
+</html>

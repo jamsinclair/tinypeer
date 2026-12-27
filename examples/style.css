@@ -1,30 +1,144 @@
-body {
-  max-width: 40rem;
-  margin: 2rem auto;
-  padding: 0 1rem;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+/* Adds to the site's own style.css, which sets the font and colors. */
+.window {
+  border: 2px solid;
+  box-shadow: 6px 6px 0;
 }
-
-code,
-a {
+.title-bar {
+  margin: 0;
+  padding: 0.375rem;
+  text-align: center;
+  color: var(--ink);
+  background: repeating-linear-gradient(var(--ink) 0 2px, transparent 2px 5px)
+    center / calc(100% - 0.75rem) 1.125rem no-repeat;
+  border-bottom: 2px solid;
+}
+.title-bar span {
+  padding: 0 0.75rem;
+  background: var(--screen);
+}
+.window button,
+.window input {
+  box-sizing: border-box;
+  padding: 0.25rem 0.75rem;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--screen);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+.window .primary,
+.window button:hover {
+  color: var(--screen);
+  background: var(--ink);
+}
+.window :focus-visible {
+  outline: 2px dashed var(--ink);
+  outline-offset: 2px;
+}
+.window form {
+  display: flex;
+  gap: 0.5rem;
+}
+.window input {
+  flex: 1;
+  min-width: 0;
+}
+#link,
+#status {
   overflow-wrap: anywhere;
 }
-
-input,
-button {
-  font: inherit;
-  padding: 0.25rem 0.5rem;
+footer {
+  margin-top: 2rem;
 }
 
-video {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background: #000;
+/* Chat */
+.chat {
+  padding: 0 1rem 1rem;
+}
+#log {
+  height: 14rem;
+  padding: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  list-style: none;
 }
 
-.videos {
+/* Video call */
+.screen {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
+  align-content: center;
+  justify-items: center;
+  aspect-ratio: 4 / 3;
+  padding: 1rem;
+  overflow: hidden;
+  text-align: center;
+}
+.screen > * {
+  z-index: 1;
+}
+.logo {
+  margin: 0;
+  text-align: left;
+  border: 0;
+}
+.screen video {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.2);
+}
+/* You fill the screen until they answer, then shrink into the corner */
+#me {
+  scale: -1 1;
+  transition: 0.4s steps(8);
+}
+[data-state='talking'] #me {
+  top: 1rem;
+  right: 1rem;
+  width: 28%;
+  height: 28%;
+  border: 2px solid var(--ink);
+}
+/* Scanlines, like an old monitor */
+:is([data-state='calling'], [data-state='talking']) .screen::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: repeating-linear-gradient(#0006 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+:is([data-state='calling'], [data-state='talking']) #status {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  /* Leaves room for your own video */
+  max-width: calc(72% - 4rem);
+  margin: 0;
+  padding: 0 0.5rem;
+  text-align: left;
+  color: var(--screen);
+  background: var(--ink);
+}
+.controls {
+  position: absolute;
+  bottom: 1rem;
+  display: flex;
+  gap: 0.5rem;
+}
+@media (max-width: 40rem) {
+  .screen {
+    aspect-ratio: 3 / 4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #me {
+    transition: none;
+  }
 }

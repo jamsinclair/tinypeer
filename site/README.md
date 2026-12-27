@@ -54,6 +54,14 @@ sends nothing it understands for 5 seconds.
 The script stops with an error if a page uses an HTML element it doesn't know.
 Add it to `scripts/site.ts`.
 
+## The examples
+
+`pnpm site:generate` copies `examples/` to `site/examples/`, which Git ignores,
+so edit the originals. They use the site's `style.css` and `tinypeer.js`, and
+connect through our tinyflag server, even in the preview. To change it, set
+`server` in each example. The preview serves the originals, so edits show on
+refresh.
+
 ## Add a page
 
 1. Copy an existing page, such as `peerjs-alternative/`, to a new folder.

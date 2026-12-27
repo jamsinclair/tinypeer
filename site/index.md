@@ -39,6 +39,11 @@ conn.onMessage(console.log)
 await conn.send({text: 'Hello!'})
 ```
 
+Try the [live examples](https://tinypeer.netlify.app/examples/): a
+[video call](https://tinypeer.netlify.app/examples/video-call/) and a
+[text chat](https://tinypeer.netlify.app/examples/chat/), each with all its code
+in one HTML file.
+
 ### How much smaller than PeerJS?
 
 | Library        | Minified + gzipped |

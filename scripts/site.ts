@@ -1,8 +1,10 @@
-import {glob, readFile, writeFile} from 'node:fs/promises'
+import {cp, glob, readFile, rm, writeFile} from 'node:fs/promises'
 import {parseHTML} from 'linkedom'
 import {build} from 'tsdown'
 
 const siteUrl = 'https://tinypeer.netlify.app'
+// Copied from examples/. They have no Markdown versions, as they're apps.
+const examplesFolder = 'site/examples'
 
 const isElement = (node: Node): node is Element =>
   node.nodeType === node.ELEMENT_NODE
@@ -25,7 +27,11 @@ const inline = (node: Node): string => {
 }
 
 const linkTarget = (href: string) =>
-  href.startsWith('/') ? siteUrl + href.replace(/\/(?=#|$)/, '/index.md') : href
+  href.startsWith('/examples/')
+    ? siteUrl + href
+    : href.startsWith('/')
+      ? siteUrl + href.replace(/\/(?=#|$)/, '/index.md')
+      : href
 
 const codeBlock = (element: Element) => {
   const code = (element.textContent ?? '').replace(/^\n|\n$/g, '')
@@ -83,11 +89,19 @@ const sitemap = (urls: string[]) =>
     ''
   ].join('\n')
 
+await rm(examplesFolder, {recursive: true, force: true})
+await cp('examples', examplesFolder, {recursive: true})
+
 const urls: string[] = []
 
 for await (const file of glob('site/**/index.html')) {
   const {document} = parseHTML(await readFile(file, 'utf8'))
-  await writeFile(file.replace(/html$/, 'md'), `${pageToMarkdown(document)}\n`)
+  if (!file.startsWith(examplesFolder)) {
+    await writeFile(
+      file.replace(/html$/, 'md'),
+      `${pageToMarkdown(document)}\n`
+    )
+  }
 
   const canonical = document.querySelector<HTMLLinkElement>(
     'link[rel="canonical"]'

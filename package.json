@@ -29,7 +29,7 @@
   "exports": "./dist/index.js",
   "scripts": {
     "build": "tsdown",
-    "examples": "pnpm build && node scripts/examples.ts",
+    "examples": "pnpm site:preview",
     "format": "oxfmt --check .",
     "format:write": "oxfmt .",
     "lint": "oxlint --type-aware --type-check .",

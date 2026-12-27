@@ -6,3 +6,4 @@ playwright-report
 /docs/
 coverage
 site/tinypeer.js
+site/examples
