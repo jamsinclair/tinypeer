@@ -644,8 +644,9 @@ const peer = await createPeer({server: 'http://localhost:9000'})
 ### Node
 
 TinyPeer runs in Node 22 or later if you bring your own `RTCPeerConnection`, for
-example from [werift](https://github.com/shinyoshiaki/werift-webrtc). Only
-messages work there, not streams.
+example from [werift](https://github.com/shinyoshiaki/werift-webrtc) 0.29.0 or
+later. Older versions of werift can send messages but not receive them. Only
+messages work in Node, not streams.
 
 ```js
 import {createPeer} from 'tinypeer'
