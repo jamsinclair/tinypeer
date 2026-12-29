@@ -264,7 +264,30 @@ const peer = await createPeer({
 ```
 
 All of these are optional. By default you get the public PeerJS cloud server and
-its STUN and TURN servers. There's also `rtcPolyfill`, for [Node](#node).
+Google's public STUN server. There's also `rtcPolyfill`, for [Node](#node).
+
+#### Using a TURN server
+
+Some strict networks block direct connections, so peers on them need a TURN
+server to relay their (encrypted) traffic. There isn't one by default. To add
+one, use a hosted service or run your own, such as
+[coturn](https://github.com/coturn/coturn), and pass it in `rtcConfig`:
+
+```js
+const peer = await createPeer({
+  rtcConfig: {
+    iceServers: [
+      {urls: 'stun:stun.l.google.com:19302'},
+      {urls: 'turn:turn.example.com:3478', username, credential}
+    ]
+  }
+})
+```
+
+Anyone using your page can read these credentials, so have your backend create
+short-lived ones.
+
+#### Keeping your ID
 
 To take your ID back after a refresh, save `peer.token` and pass it back in as
 `token`. Without it, the server may refuse your ID for up to 90 seconds after
@@ -684,8 +707,6 @@ A few things behave differently too:
   fit in 64 KiB.
 - Calls take at most one audio and one video track.
 - Attempts wait up to 60 seconds for an answer, instead of 30 seconds overall.
-- The default `rtcConfig` includes PeerJS's TURN servers, which relay your
-  (encrypted) traffic when a direct connection isn't possible.
 - A peer that only connects to others may [go idle](#going-idle).
 
 One thing to plan for: 0.2.0 and 1.0.0 can't talk to each other, so update both

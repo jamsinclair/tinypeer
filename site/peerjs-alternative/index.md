@@ -81,8 +81,9 @@ server made for TinyPeer.
 
 ### Will it connect where PeerJS couldn't?
 
-Not by itself. Both use WebRTC, and both use PeerJS's public STUN and TURN
-servers by default. On strict networks, either one needs a reliable TURN server.
+Not by itself. Both use WebRTC, and neither has a working TURN server by
+default, as the public ones PeerJS points to are offline. On strict networks,
+either one needs a TURN server that you add yourself.
 
 ### Is it hard to switch?
 

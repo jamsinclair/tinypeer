@@ -105,9 +105,9 @@ need TinyPeer. There is a
 ### Does peer-to-peer WebRTC need a server?
 
 Only a little. A signalling server helps peers find each other, then data flows
-directly between them. Some strict networks also need a TURN server to relay it.
-TinyPeer uses PeerJS's public servers by default, so you can start without
-running any.
+directly between them. TinyPeer uses PeerJS's public server by default, so you
+can start without running any. Some strict networks also need a TURN server to
+relay the data, which you add yourself.
 
 ### Which one do I need?
 

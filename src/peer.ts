@@ -24,17 +24,7 @@ const maxRingingRequests = 20
 const endedConnectionMemoryMs = 5 * 60_000
 
 const defaultRtcConfig: RTCConfiguration = {
-  iceServers: [
-    {urls: 'stun:stun.l.google.com:19302'},
-    {
-      urls: [
-        'turn:eu-0.turn.peerjs.com:3478',
-        'turn:us-0.turn.peerjs.com:3478'
-      ],
-      username: 'peerjs',
-      credential: 'peerjsp'
-    }
-  ]
+  iceServers: [{urls: 'stun:stun.l.google.com:19302'}]
 }
 
 export type PeerOptions = {
@@ -50,7 +40,7 @@ export type PeerOptions = {
   server?: string | URL
   /** Default: peerjs */
   key?: string
-  /** Default: the PeerJS STUN and TURN servers. */
+  /** Default: Google's public STUN server, and no TURN server. */
   rtcConfig?: RTCConfiguration
   /**
    * Whether to stay reachable once connected, even without an onConnect() or

@@ -1,5 +1,13 @@
 # Changelog
 
+## Next
+
+### Changed
+
+- The default `rtcConfig` no longer includes PeerJS's TURN servers, as they are
+  offline. Peers that can't connect directly need
+  [your own TURN server](README.md#using-a-turn-server).
+
 ## 1.1.0
 
 ### Added
